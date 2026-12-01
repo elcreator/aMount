@@ -40,6 +40,9 @@ use Throwable;
  */
 final class Syncer
 {
+    /** How many left-out files a run names one by one; the rest are only counted. */
+    private const NOT_TRANSFERRED_LISTED = 100;
+
     /** Seconds between heartbeat/progress writes while a file streams. Lowered by tests. */
     public float $heartbeatEvery = 2.0;
 
@@ -373,13 +376,27 @@ final class Syncer
 
         $absolute = Paths::absolute($folder);
         $single = is_file($absolute);
+        $left = [];
+        $leftCount = 0;
 
         if ($single) {
             $reason = $scope->denyFile($absolute) ?? $scope->denyDirectory(dirname($absolute));
             $files = $reason === null ? [['path' => $absolute, 'size' => (int) filesize($absolute), 'mtime' => (int) filemtime($absolute)]] : [];
         } else {
             $reason = is_dir($absolute) ? $scope->denyDirectory($absolute) : 'missing';
-            $files = $reason === null ? $scope->files($absolute, (bool) $rule->recursive) : [];
+            $files = $reason === null ? $scope->files($absolute, (bool) $rule->recursive, function (string $path, bool $isFolder) use (&$left, &$leftCount, $rule, $folder): void {
+                $below = ltrim(substr($path, strlen(Paths::absolute($folder))), '/');
+
+                // A folder may hold files the include patterns name, so only exclusions apply to it.
+                if (!Paths::matches($below, $isFolder ? [] : $rule->includes(), $rule->excludes())) {
+                    return;
+                }
+
+                if (++$leftCount <= self::NOT_TRANSFERRED_LISTED) {
+                    $left[] = ['path' => ($folder === '' ? '' : $folder . '/') . $below . ($isFolder ? '/' : ''),
+                        'reason' => 'A Windows device name (CON, NUL, COM1...) is never transferred' . ($isFolder ? ', nor is anything in such a folder.' : '.')];
+                }
+            }) : [];
         }
 
         if ($reason !== null) {
@@ -437,9 +454,17 @@ final class Syncer
         }
 
         $todo = $this->candidates($rule);
+        $payload = is_array($this->run->payload_json) ? $this->run->payload_json : [];
+
+        if ($leftCount > 0) {
+            $payload['not_transferred'] = ['count' => $leftCount, 'files' => $left];
+        } else {
+            unset($payload['not_transferred']);
+        }
 
         return Runs::advance($this->run, [
             'status' => Run::UPLOADING,
+            'payload_json' => $payload === [] ? null : $payload,
             'files_total' => $todo->count(),
             'bytes_total' => (int) $todo->sum('size'),
             'files_done' => 0,
@@ -704,7 +729,11 @@ final class Syncer
         $unchanged = is_file($absolute) && (int) filesize($absolute) === $size && (int) filemtime($absolute) === $mtime;
         $removed = false;
 
-        if ($rule->isMove() && $unchanged && $scope->canModify($absolute)) {
+        // Removing server code or configuration (a .htaccess) changes what the server does, so a
+        // run asked for without the code permission copies it and leaves it in place.
+        $keepCode = ($this->run->payload_json['allow_code'] ?? true) === false && Transfer::isExecutableName(basename($absolute));
+
+        if ($rule->isMove() && $unchanged && !$keepCode && $scope->canModify($absolute)) {
             $removed = @unlink($absolute);
         }
 
@@ -717,7 +746,8 @@ final class Syncer
             'seen_at' => now(),
         ])->save();
 
-        $this->advanceCounters(['files_done' => (int) $this->run->files_done + 1], $baseBytes + $size, $entry->local_path, 'Uploaded ' . basename($entry->local_path));
+        $this->advanceCounters(['files_done' => (int) $this->run->files_done + 1], $baseBytes + $size, $entry->local_path, 'Uploaded ' . basename($entry->local_path)
+            . ($rule->isMove() && $keepCode ? ' (kept on the site: this call may not remove code)' : ''));
 
         return 'ok';
     }
@@ -791,6 +821,23 @@ final class Syncer
         }
 
         $status = $failed > 0 && $done === 0 ? Run::FAILED : Run::DONE;
+        $payload = is_array($this->run->payload_json) ? $this->run->payload_json : [];
+
+        if ($rule->isMove() && ($payload['allow_code'] ?? true) === false) {
+            $kept = FileEntry::query()->where('rule_id', $rule->getKey())->where('status', FileEntry::UPLOADED)->where('local_removed', false)
+                ->pluck('local_path')->filter(static fn ($path) => Transfer::isExecutableName(basename((string) $path)))->count();
+
+            if ($kept > 0) {
+                $message .= ' ' . $kept . ' server code or configuration file(s) were copied but kept on the site: this call may not remove code.';
+            }
+        }
+
+        if (!empty($payload['not_transferred'])) {
+            $left = $payload['not_transferred'];
+            $names = array_column(array_slice((array) $left['files'], 0, 3), 'path');
+            $message .= ' Not transferred (Windows device name): ' . (int) $left['count'] . ' - ' . implode(', ', $names)
+                . ((int) $left['count'] > count($names) ? ', ...' : '') . '.';
+        }
 
         if (Runs::advance($this->run, ['status' => $status, 'message' => $message, 'current_file' => null, 'finished_at' => now(), 'heartbeat_at' => now()])) {
             Runs::schedule($rule);

@@ -143,11 +143,12 @@ final class Transfer
      * Where a stored file would be written, or why it must not be.
      *
      * @param string|null $to site folder; null = where the file came from
+     * @param bool $allowCode false = whoever asked may not write server code this time, whatever the account may do
      * @return string absolute path of the file to write
      *
      * @throws RuntimeException with a plain-English reason
      */
-    public static function destination(Scope $scope, FileEntry $entry, ?string $to, bool|string $overwrite): string
+    public static function destination(Scope $scope, FileEntry $entry, ?string $to, bool|string $overwrite, bool $allowCode = true): string
     {
         $name = basename(str_replace('\\', '/', (string) $entry->local_path));
 
@@ -161,6 +162,10 @@ final class Transfer
 
         if (static::isExecutableName($name) && !static::mayEditCode($scope->principal())) {
             throw new RuntimeException('"' . $name . '" is an executable or server-configuration file and can only be restored by someone who may edit code.');
+        }
+
+        if (!$allowCode && static::isExecutableName($name)) {
+            throw new RuntimeException('"' . $name . '" is an executable or server-configuration file, and this call may not write code (eMCP: code tools and the mcp:code scope).');
         }
 
         if ($to === null || trim($to) === '') {
@@ -177,6 +182,11 @@ final class Transfer
             }
         }
 
+        // A store names the files of a recursive fetch: `..` must never climb out.
+        if (Paths::clean($folder) === null) {
+            throw new RuntimeException('The destination folder is not a valid path.');
+        }
+
         $directory = Paths::absolute($folder);
         $target = rtrim($directory, '/') . '/' . $name;
 
@@ -187,11 +197,7 @@ final class Transfer
 
         // The folder may have been removed by a `move` rule; it is recreated, but
         // only below a folder the user could have created it in themselves.
-        $probe = $directory;
-
-        while (!is_dir($probe) && $probe !== dirname($probe)) {
-            $probe = dirname($probe);
-        }
+        $probe = static::existingParent($directory);
 
         if ($scope->denyDirectory($probe) !== null || !$scope->canCreateIn($probe)) {
             throw new RuntimeException('You may not add files to "' . $folder . '".');
@@ -231,6 +237,16 @@ final class Transfer
         }
 
         return $target;
+    }
+
+    /** The nearest folder that exists, the given one included. */
+    public static function existingParent(string $directory): string
+    {
+        while (!is_dir($directory) && $directory !== dirname($directory)) {
+            $directory = dirname($directory);
+        }
+
+        return $directory;
     }
 
     /**
@@ -338,6 +354,7 @@ final class Transfer
         $overwrite = in_array($payload['on_conflict'] ?? null, ['skip', 'newer'], true) ? (string) $payload['on_conflict'] : !empty($payload['overwrite']);
         $deleteRemote = !empty($payload['delete_remote']);
         $quota = isset($payload['quota']) ? (int) $payload['quota'] : null;
+        $allowCode = (bool) ($payload['allow_code'] ?? true);
         $processed = 0;
 
         if (!Runs::advance($this->run, [
@@ -369,7 +386,7 @@ final class Transfer
                 $results[$id] = ['ok' => false, 'error' => 'The file is no longer known to aMount.'];
             } else {
                 try {
-                    $results[$id] = $this->restore($entry, $to, $overwrite, $deleteRemote, $quota);
+                    $results[$id] = $this->restore($entry, $to, $overwrite, $deleteRemote, $quota, $allowCode);
                 } catch (TransferConflict $e) {
                     $results[$id] = ['ok' => false, 'skipped' => true, 'code' => $e->errorCode, 'error' => mb_substr($e->getMessage(), 0, 500)];
                 } catch (TransferAborted $e) {
@@ -425,14 +442,14 @@ final class Transfer
     private ?int $folderUsed = null;
 
     /** @return array{ok: bool, error?: string, warning?: string} */
-    private function restore(FileEntry $entry, ?string $to, bool|string $overwrite, bool $deleteRemote, ?int $quota = null): array
+    private function restore(FileEntry $entry, ?string $to, bool|string $overwrite, bool $deleteRemote, ?int $quota = null, bool $allowCode = true): array
     {
         if ($entry->status !== FileEntry::UPLOADED) {
             return ['ok' => false, 'error' => 'The file is not stored remotely.'];
         }
 
         // Re-validated here, as the user stands now, not as they stood when they asked.
-        $target = static::destination($this->scope, $entry, $to, $overwrite);
+        $target = static::destination($this->scope, $entry, $to, $overwrite, $allowCode);
 
         // The site folder's quota (always set for files from a computer): checked before a
         // byte moves, and the computer is told it, so both sides know each other's limits.

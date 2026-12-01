@@ -124,10 +124,16 @@ class Mount extends Model
     {
         // Whose key a driver resolving one per manager uses (ComputerDriver): the owner's, or for a
         // shared mount the manager who set it up.
-        return Drivers::get($this->driver)->filesystem($this->credentials(), $this->options() + [
+        return Drivers::get($this->driver)->filesystem($this->credentials(), $this->driverOptions());
+    }
+
+    /** @return array<string, mixed> the options a driver is built with */
+    public function driverOptions(): array
+    {
+        return $this->options() + [
             '_owner_id' => $this->owner_id ?? $this->configuredBy(),
             '_trusted' => $this->trusted(),
-        ]);
+        ];
     }
 
     /**

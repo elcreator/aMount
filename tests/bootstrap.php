@@ -95,9 +95,16 @@ final class AmountTestCore
         return self::$instance ??= new self();
     }
 
+    /** `app()` is this class, so what a test binds in the container is asked about here. */
+    public function bound(string $abstract): bool
+    {
+        return \Illuminate\Container\Container::getInstance()->bound($abstract);
+    }
+
     public function make(string $abstract, array $parameters = [])
     {
         return match ($abstract) {
+            'request' => \Illuminate\Container\Container::getInstance()->make('request'),
             'config' => self::config(),
             // Message text is not what these tests are about: the key is echoed back.
             'translator' => new class {

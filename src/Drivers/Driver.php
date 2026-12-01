@@ -86,6 +86,18 @@ abstract class Driver
     }
 
     /**
+     * What a test by reading says on success. Call it only after {@see filesystem()} accepted
+     * the same settings: its destination checks are not repeated here.
+     *
+     * @param array<string, mixed> $config
+     * @param array<string, mixed> $options
+     */
+    public function readTestMessage(array $config, array $options = []): string
+    {
+        return Lang::get('aMount::global.test_ok');
+    }
+
+    /**
      * Whether the settings name a path on this machine (a folder, a ZIP file).
      * Such a mount reads and writes anything the PHP process can reach, outside
      * the file manager's root, so only an administrator may configure one.

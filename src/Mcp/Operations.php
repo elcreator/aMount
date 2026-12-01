@@ -19,6 +19,11 @@ use Elcreator\aMount\Services\Delivery;
  */
 final class Operations
 {
+    /** eMCP's classes (soft dependency; properties so tests can stand in for them). */
+    public static string $callGate = '\\EvolutionCMS\\eMCP\\Support\\CallPermissions';
+
+    public static string $scopePolicy = '\\EvolutionCMS\\eMCP\\Services\\ScopePolicy';
+
     /** @param array<string, mixed> $a */
     public static function mounts(Delivery $d, array $a): array
     {
@@ -42,8 +47,8 @@ final class Operations
             self::required($a, 'path'),
             self::text($a, 'mount') ?: null,
             self::text($a, 'folder') ?: null,
-            ['move' => self::flag($a, 'move'), 'public' => self::flag($a, 'public'), 'origin' => 'mcp',
-                'on_conflict' => self::conflictPolicy($a)]
+            ['move' => self::destructiveFlag($a, 'move'), 'public' => self::flag($a, 'public'), 'origin' => 'mcp',
+                'on_conflict' => self::conflictPolicy($a), 'allow_code' => self::codeAllowed()]
         );
     }
 
@@ -57,7 +62,7 @@ final class Operations
             self::required($a, 'remote'),
             self::required($a, 'to'),
             ['on_conflict' => self::conflictPolicy($a), 'recursive' => self::flag($a, 'recursive'),
-                'delete_remote' => self::flag($a, 'delete_remote'), 'origin' => 'mcp']
+                'delete_remote' => self::destructiveFlag($a, 'delete_remote'), 'origin' => 'mcp', 'allow_code' => self::codeAllowed()]
         );
     }
 
@@ -95,9 +100,76 @@ final class Operations
     /** Whether this MCP call may destroy data (eMCP soft dependency; without eMCP: no). */
     public static function destructiveAllowed(): bool
     {
-        $gate = '\\EvolutionCMS\\eMCP\\Support\\CallPermissions';
+        $gate = self::$callGate;
 
         return class_exists($gate) && $gate::destructiveAllowed();
+    }
+
+    /**
+     * Whether this MCP call may put or remove code the server runs: eMCP's rules for
+     * `ExecutesCode` tools (`security.enable_code_tools`, write permission and, for a token, the
+     * code scope). The manager's own code permission is checked on top, per file. Anything that
+     * cannot be established is "no" (no eMCP, an older one, an error).
+     */
+    public static function codeAllowed(): bool
+    {
+        $gate = self::$callGate;
+        $policy = self::$scopePolicy;
+
+        try {
+            if (!class_exists($gate)) {
+                return false;
+            }
+
+            if (method_exists($gate, 'codeAllowed')) {
+                return (bool) $gate::codeAllowed();
+            }
+
+            if (!(bool) config('cms.settings.eMCP.security.enable_code_tools', false)
+                || !method_exists($gate, 'writeAllowed') || !$gate::writeAllowed()) {
+                return false;
+            }
+
+            if (strtolower(trim((string) config('cms.settings.eMCP.auth.mode', 'sapi_jwt'))) === 'none'
+                || !(bool) config('cms.settings.eMCP.auth.require_scopes', true)) {
+                return true;
+            }
+
+            if (!class_exists($policy) || !app()->bound('request')) {
+                return false;
+            }
+
+            $request = app('request');
+            $scopes = new $policy();
+            $has = static fn (string $key, string $default): bool => $scopes->requestHasScope(
+                $request, trim((string) config('cms.settings.eMCP.auth.' . $key, $default)) ?: $default
+            );
+
+            // Writing was allowed without the write scope only on the manager-session route,
+            // which has no token scopes at all. Every token must also carry the code scope.
+            return !$has('write_scope', 'mcp:write') || $has('code_scope', 'mcp:code');
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
+    /**
+     * A flag that removes or replaces files: asked for without the destructive permission, the
+     * call is refused.
+     *
+     * @param array<string, mixed> $a
+     */
+    private static function destructiveFlag(array $a, string $key): bool
+    {
+        if (!self::flag($a, $key)) {
+            return false;
+        }
+
+        if (!self::destructiveAllowed()) {
+            throw new AmountException('destructive_denied', AmountException::text('aMount::global.error_destructive_flag', ['flag' => $key]), 403);
+        }
+
+        return true;
     }
 
     /**
@@ -156,7 +228,8 @@ final class Operations
     {
         $ids = is_array($a['files'] ?? null) ? $a['files'] : [];
 
-        return $d->recall($ids, self::text($a, 'to') ?: null, self::flag($a, 'overwrite'), self::flag($a, 'delete_remote'));
+        return $d->recall($ids, self::text($a, 'to') ?: null, self::destructiveFlag($a, 'overwrite'),
+            self::destructiveFlag($a, 'delete_remote'), self::codeAllowed());
     }
 
     /** @param array<string, mixed> $a */

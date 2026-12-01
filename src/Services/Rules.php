@@ -94,7 +94,7 @@ final class Rules
     {
         $in['interval_minutes'] = 0;
         $in['enabled'] = true;
-        $data = $this->validate($in);
+        $data = $this->validate($in, null, false);
 
         $rule = Rule::query()->create($data + ['ephemeral' => true, 'origin' => mb_substr($origin, 0, 32), 'next_run_at' => null]);
 
@@ -152,10 +152,11 @@ final class Rules
      * Check a rule's input and return the attributes to store.
      *
      * @param array<string, mixed> $in
+     * @param bool $standing false for a one-off delivery, whose caller decides about replacing (eMCP's destructive permission)
      * @return array<string, mixed>
      * @throws AmountException with `errors` (field => message) when anything is off
      */
-    public function validate(array $in, ?Rule $existing = null): array
+    public function validate(array $in, ?Rule $existing = null, bool $standing = true): array
     {
         $this->actor->authorize();
 
@@ -277,6 +278,14 @@ final class Rules
 
         if (!in_array($onConflict, ['skip', 'newer'], true)) {
             $errors['on_conflict'] = AmountException::text('aMount::global.error_on_conflict');
+        } elseif ($standing && $onConflict === 'newer' && $mount?->driver === 'ai-computer' && $absolute !== null && !isset($errors['local_path'])) {
+            // Replacing files on the computer, run after run, asks for what move and mirroring ask.
+            foreach ([$this->actor, $ownerActor] as $who) {
+                if (!$who->scope()->canModify($absolute)) {
+                    $errors['on_conflict'] = AmountException::text('aMount::global.error_conflict_denied');
+                    break;
+                }
+            }
         }
 
         $include = self::patterns($get('include', $existing?->include_json ?? []));
@@ -384,6 +393,7 @@ final class Rules
             'max_size' => (int) $rule->max_size,
             'interval_minutes' => (int) $rule->interval_minutes,
             'enabled' => (bool) $rule->enabled,
+            'on_conflict' => (string) ($rule->on_conflict ?: 'skip'),
             'ephemeral' => (bool) $rule->ephemeral,
             'origin' => $rule->origin,
             'last_run_at' => $rule->last_run_at?->toIso8601String(),

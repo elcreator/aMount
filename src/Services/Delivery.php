@@ -67,7 +67,7 @@ final class Delivery
     /**
      * Send a file or folder to a mount, in the background.
      *
-     * @param array{mode?:string, move?:bool, public?:bool, origin?:string} $options
+     * @param array{mode?:string, move?:bool, public?:bool, origin?:string, allow_code?:bool} $options
      * @return array{run:string, mount:string, mount_name:string, remote:string}
      * @throws AmountException
      */
@@ -124,7 +124,9 @@ final class Delivery
         }
 
         try {
-            $run = (new Runs())->start($rule, $this->actor->userId(), 'manual');
+            // `allow_code` false (an agent without eMCP's code permission): a move keeps server code here.
+            $run = (new Runs())->start($rule, $this->actor->userId(), 'manual',
+                ($options['allow_code'] ?? true) ? null : ['allow_code' => false]);
         } catch (RuntimeException $e) {
             $this->discard($rule);
 
@@ -257,7 +259,7 @@ final class Delivery
      * @return array{run:string, files:int, to:?string}
      * @throws AmountException
      */
-    public function recall(array $entryIds, ?string $to = null, bool $overwrite = false, bool $deleteRemote = false): array
+    public function recall(array $entryIds, ?string $to = null, bool $overwrite = false, bool $deleteRemote = false, bool $allowCode = true): array
     {
         $this->actor->authorize();
 
@@ -274,11 +276,19 @@ final class Delivery
             $files->find($id);
         }
 
+        $folder = null;
+
+        if ($to !== null && trim($to) !== '') {
+            // Never read an invalid destination as "back where it came from".
+            $folder = Paths::clean($to) ?? throw AmountException::invalid('error_path_invalid');
+        }
+
         try {
             $run = (new Runs())->recall($ids, $this->actor->userId(), [
-                'to' => $to !== null && trim($to) !== '' ? (string) Paths::clean($to) : null,
+                'to' => $folder,
                 'overwrite' => $overwrite,
                 'delete_remote' => $deleteRemote,
+                'allow_code' => $allowCode,
             ]);
         } catch (RuntimeException $e) {
             throw new AmountException('run_refused', $e->getMessage(), 409);
@@ -338,7 +348,7 @@ final class Delivery
      * ordinary download run with all its checks (visible folder, no executables,
      * no overwrite unless asked).
      *
-     * @param array{overwrite?:bool, delete_remote?:bool, origin?:string} $options
+     * @param array{overwrite?:bool, delete_remote?:bool, origin?:string, allow_code?:bool} $options
      * @return array{run:string, mount:string, files:int, to:string}
      * @throws AmountException
      */
@@ -415,13 +425,22 @@ final class Delivery
             }
         }
 
+        // Last, so that a refusal above leaves no new folder behind.
+        $created = $this->createSiteFolder($to);
+
         // A throw-away rule anchors the entries to the destination folder and its checks.
-        $rule = (new Rules($this->actor))->createEphemeral([
-            'mount' => $mount->uuid,
-            'name' => 'Fetch: ' . basename($remote),
-            'local_path' => $to,
-            'min_age' => 0,
-        ], (string) ($options['origin'] ?? 'api-fetch'));
+        try {
+            $rule = (new Rules($this->actor))->createEphemeral([
+                'mount' => $mount->uuid,
+                'name' => 'Fetch: ' . basename($remote),
+                'local_path' => $to,
+                'min_age' => 0,
+            ], (string) ($options['origin'] ?? 'api-fetch'));
+        } catch (Throwable $e) {
+            self::removeFolders($created);
+
+            throw $e;
+        }
 
         try {
             $ids = [];
@@ -452,18 +471,81 @@ final class Delivery
                 'on_conflict' => in_array($onConflict, ['skip', 'newer'], true) ? $onConflict : null,
                 'quota' => $quota,
                 'delete_remote' => !empty($options['delete_remote']),
+                'allow_code' => (bool) ($options['allow_code'] ?? true),
             ]);
         } catch (RuntimeException $e) {
             $this->discard($rule);
+            self::removeFolders($created);
 
             throw new AmountException('run_refused', $e->getMessage(), 409);
         } catch (Throwable $e) {
             $this->discard($rule);
+            self::removeFolders($created);
 
             throw new AmountException('fetch_failed', Mounts::redact($e->getMessage(), $mount), 502);
         }
 
         return ['run' => $run->uuid, 'mount' => $mount->uuid, 'files' => count($ids), 'to' => $to];
+    }
+
+    /**
+     * Make a missing destination folder, only where the manager could make it in the file manager.
+     *
+     * @return string[] the folders created, deepest last
+     * @throws AmountException
+     */
+    private function createSiteFolder(string $to): array
+    {
+        $absolute = Paths::absolute($to);
+
+        $scope = $this->actor->scope();
+        $deny = static fn (string $reason) => new AmountException('path_denied',
+            AmountException::text('aMount::global.error_path_denied', ['reason' => $reason]), 403);
+
+        // Rules that probe nothing come first: outside the root, a protected or restricted place.
+        if (($reason = $scope->denyFile($absolute)) !== null) {
+            throw $deny($reason);
+        }
+
+        if (file_exists($absolute)) {
+            return [];
+        }
+
+        $parent = Transfer::existingParent($absolute);
+
+        if (($reason = $scope->denyDirectory($parent)) !== null) {
+            throw $deny($reason);
+        }
+
+        if (!$scope->canCreateIn($parent) || !is_writable($parent)) {
+            throw new AmountException('modify_denied', AmountException::text('aMount::global.error_folder_create', ['folder' => $to]), 403);
+        }
+
+        $created = [];
+        $path = $parent;
+
+        foreach (explode('/', substr($absolute, strlen($parent) + 1)) as $name) {
+            $path .= '/' . $name;
+
+            // A file or a broken link in the way makes mkdir fail too.
+            if (Transfer::nameProblem($name) !== null || is_link($path) || file_exists($path) || !@mkdir($path, 0775)) {
+                self::removeFolders($created);
+
+                throw new AmountException('folder_failed', AmountException::text('aMount::global.error_folder_create', ['folder' => $to]), 409);
+            }
+
+            $created[] = $path;
+        }
+
+        return $created;
+    }
+
+    /** @param string[] $folders as createSiteFolder() returned them; only empty ones go */
+    private static function removeFolders(array $folders): void
+    {
+        foreach (array_reverse($folders) as $folder) {
+            @rmdir($folder);
+        }
     }
 
     /** @throws AmountException a rule the actor may not use, or whose mount is not theirs, is "not found" */
@@ -540,6 +622,8 @@ final class Delivery
             'message' => $run->message,
             // A finished measurement: the breakdown the question was about.
             'usage' => $run->direction === 'size' ? ($payload['usage'] ?? null) : null,
+            // Files an upload left out on purpose, each with its reason ({count, files}).
+            'not_transferred' => $payload['not_transferred'] ?? null,
         ], static fn ($v) => $v !== null);
     }
 

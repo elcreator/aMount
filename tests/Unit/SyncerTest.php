@@ -321,3 +321,48 @@ it('moves next_run_at forward by the interval when a run ends', function () {
     $next = $rule->fresh()->next_run_at;
     expect($next)->not->toBeNull()->and($next->diffInMinutes(now(), true))->toBeGreaterThan(28);
 });
+
+it('says which files it left out for their Windows device names, and why', function () {
+    if (PHP_OS_FAMILY === 'Windows') {
+        $this->markTestSkipped('Windows cannot hold such names.');
+    }
+
+    [, $mount, $rule] = amountSyncerSetup([
+        'assets/files/a.txt' => 'a',
+        'assets/files/CON.txt' => 'device',
+        'assets/files/sub/com1' => 'device',
+        'assets/files/nul/inside.txt' => 'inside',
+        'assets/files/aux.tmp' => 'excluded',
+    ], ['exclude_json' => ['*.tmp']]);
+
+    $run = amountSync($rule);
+
+    expect(amountRemoteFiles($mount))->toBe(['a.txt'])
+        ->and($run->status)->toBe(Run::DONE)
+        ->and($run->message)->toContain('Not transferred (Windows device name): 3 - ')->toContain('assets/files/CON.txt')
+        ->and($run->payload_json['not_transferred']['count'])->toBe(3);
+
+    $paths = array_column($run->payload_json['not_transferred']['files'], 'path');
+    sort($paths);
+
+    expect($paths)->toBe(['assets/files/CON.txt', 'assets/files/nul/', 'assets/files/sub/com1'])
+        ->and($run->payload_json['not_transferred']['files'][0]['reason'])->toContain('device name');
+
+    // Said again on the next run, also when there is nothing else to upload.
+    expect(amountSync($rule)->message)->toStartWith('Nothing to upload.')->toContain('Not transferred');
+});
+
+it('does not name a left-out file the owner cannot see', function () {
+    if (PHP_OS_FAMILY === 'Windows') {
+        $this->markTestSkipped('Windows cannot hold such names.');
+    }
+
+    $user = amountUser(7, ['amount', 'file_manager']);
+    $mount = amountMount();
+    amountSite(['assets/files/a.txt' => 'a', 'assets/files/CON.txt' => 'device']);
+    amountRestrict('assets/files/CON.txt', 9);
+
+    $run = amountSync(amountRule($mount, $user));
+
+    expect($run->message)->not->toContain('CON')->and($run->payload_json)->toBeNull();
+});

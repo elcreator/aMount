@@ -11,7 +11,7 @@ use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Attributes\Name;
 
 #[Name('amount.recall')]
-#[Description('Bring files that aMount offloaded earlier back to the site (ids from amount.files, at most 200, all from the same rule). Background run: returns a run uuid for amount.status. Without `to` each file goes back to its original place; with `to` into that site folder. Never overwrites unless overwrite=true, never writes executable files, and the destination must be modifiable by the manager in the file manager.')]
+#[Description('Bring files that aMount offloaded earlier back to the site (ids from amount.files, at most 200, all from the same rule). Background run: returns a run uuid for amount.status. Without `to` each file goes back to its original place; with `to` into that site folder. Never overwrites unless overwrite=true (destructive, like delete_remote); executable and server-configuration files are written only when eMCP allows code for this call (code tools, mcp:code scope) and the manager may edit code; and the destination must be modifiable by the manager in the file manager.')]
 class RecallTool extends AmountTool implements WritesSite
 {
     protected function run(Delivery $delivery, array $args): array

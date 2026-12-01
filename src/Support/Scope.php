@@ -224,9 +224,11 @@ final class Scope
      * Every file this manager may see below $directory, links skipped, folders
      * they may not see pruned with everything under them.
      *
+     * @param callable(string, bool): void|null $reserved told (absolute path, is a folder) about
+     *                                          each entry left out for its Windows device name
      * @return Generator<int, array{path: string, size: int, mtime: int}> absolute path, bytes, mtime
      */
-    public function files(string $directory, bool $recursive = true): Generator
+    public function files(string $directory, bool $recursive = true, ?callable $reserved = null): Generator
     {
         $directory = $this->normalize($directory);
 
@@ -249,11 +251,20 @@ final class Scope
             sort($entries, SORT_STRING);
 
             foreach ($entries as $entry) {
-                if ($entry === '.' || $entry === '..' || $this->isReservedName($entry)) {
+                if ($entry === '.' || $entry === '..') {
                     continue;
                 }
 
                 $path = $current . '/' . $entry;
+
+                if ($this->isReservedName($entry)) {
+                    // Named only when the manager may see it, and never opened.
+                    if ($reserved !== null && !is_link($path) && $this->denyCommon($path) === null && ($recursive || !is_dir($path))) {
+                        $reserved($path, is_dir($path));
+                    }
+
+                    continue;
+                }
 
                 if (is_link($path)) {
                     continue;
