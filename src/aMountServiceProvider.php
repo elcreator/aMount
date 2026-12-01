@@ -52,6 +52,12 @@ class aMountServiceProvider extends ServiceProvider
             return;
         }
 
+        // Before any plugin sees the request: an SEO canonicaliser answers a mailbox GET with a
+        // 301 to a trailing slash, and the computer follows no redirect.
+        if (!$this->app->runningInConsole()) {
+            NotFound::answerMailbox();
+        }
+
         $this->commands([
             TickCommand::class,
             ServerCommand::class,

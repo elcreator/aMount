@@ -41,6 +41,36 @@ final class NotFound
         }
     }
 
+    /**
+     * Answers this site's own transfer mailbox and ends the request. Called while providers boot:
+     * no session, database or document is needed, and nothing can redirect it first.
+     */
+    public static function answerMailbox(): void
+    {
+        $base = defined('EVO_BASE_URL') ? (string) EVO_BASE_URL : (defined('MODX_BASE_URL') ? (string) MODX_BASE_URL : '/');
+        $uri = (string) ($_SERVER['REQUEST_URI'] ?? '');
+
+        if (!self::isMailbox($uri, $base)) {
+            return;
+        }
+
+        try {
+            $response = LocalMailbox::handle((string) self::sitePath($uri, $base), Request::createFromGlobals());
+        } catch (Throwable) {
+            return;
+        }
+
+        if ($response !== null) {
+            $response->send();
+            exit;
+        }
+    }
+
+    public static function isMailbox(string $requestUri, string $basePath = '/'): bool
+    {
+        return str_starts_with((string) self::sitePath($requestUri, $basePath), LocalMailbox::PREFIX);
+    }
+
     /** The answer for a request, or null when this is none of aMount's business. Testable: nothing is sent. */
     public function response(string $requestUri, Request $request, string $basePath = '/'): ?Response
     {

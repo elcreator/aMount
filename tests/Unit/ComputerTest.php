@@ -415,3 +415,13 @@ it('uses a LendSpare key: the mount\'s own, else the configured one, never anoth
     putenv('AMOUNT_GATEWAY_KEY=site-key');
     expect(\Elcreator\aMount\Computer\KeySource::resolve('', 7))->toBe('site-key');
 });
+
+it('knows a mailbox request early, with or without a trailing slash and under a base path', function () {
+    $mine = '/amount-mesh/v1/' . str_repeat('a', 32) . '/up/0';
+    foreach ([$mine . '?wait=15', $mine . '/?wait=15'] as $uri) {
+        expect(\Elcreator\aMount\Listeners\NotFound::isMailbox($uri))->toBeTrue($uri);
+    }
+    expect(\Elcreator\aMount\Listeners\NotFound::isMailbox('/shop' . $mine, '/shop/'))->toBeTrue()
+        ->and(\Elcreator\aMount\Listeners\NotFound::isMailbox('/blog/amount-mesh/v1/x'))->toBeFalse()
+        ->and(\Elcreator\aMount\Listeners\NotFound::isMailbox('/index.php?q=page'))->toBeFalse();
+});
