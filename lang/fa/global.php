@@ -52,6 +52,7 @@ return [
     'error_size_range' => 'حداقل اندازه نباید از حداکثر اندازه بیشتر باشد.',
     'error_patterns' => 'این الگوها قابل استفاده نیستند.',
     'error_probe_mismatch' => 'فضای ذخیره‌سازی داده‌ای متفاوت از آنچه نوشته شده بود برگرداند.',
+    'error_computer_no_shares' => 'رایانه هنوز هیچ پوشه‌ای به اشتراک نمی‌گذارد. در LendSpare روی همان رایانه یک پوشه اضافه کنید و به این اتصال اجازهٔ دسترسی به آن را بدهید.',
     'error_server_unknown' => 'وب‌سرور شناخته نشده است. nginx، apache یا frankenphp را انتخاب کنید.',
     'error_server_write' => 'نوشتن فایل ممکن نشد. سطح دسترسی آن را بررسی کنید.',
     'error_server_htaccess_missing' => 'هنوز فایل .htaccess در ریشه سایت وجود ندارد. ابتدا ht.access را به .htaccess کپی کنید.',

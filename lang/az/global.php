@@ -52,6 +52,7 @@ return [
     'error_size_range' => 'Minimum ölçü maksimum ölçüdən çox olmamalıdır.',
     'error_patterns' => 'Bu şablonlardan istifadə etmək olmaz.',
     'error_probe_mismatch' => 'Saxlama yazılandan fərqli məlumat qaytardı.',
+    'error_computer_no_shares' => 'Kompüter hələ heç bir qovluq paylaşmır. Həmin kompüterdə LendSpare-də qovluq əlavə edin və bu qoşulmaya ona giriş icazəsi verin.',
     'error_server_unknown' => 'Veb server tanınmır. nginx, apache və ya frankenphp seçin.',
     'error_server_write' => 'Fayl yazıla bilmədi. İcazələrini yoxlayın.',
     'error_server_htaccess_missing' => 'Saytın kök qovluğunda hələ .htaccess yoxdur. Əvvəlcə ht.access faylını .htaccess kimi kopyalayın.',

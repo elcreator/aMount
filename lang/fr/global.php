@@ -52,6 +52,7 @@ return [
     'error_size_range' => 'La taille minimale ne doit pas dépasser la taille maximale.',
     'error_patterns' => 'Ces motifs sont inutilisables.',
     'error_probe_mismatch' => 'Le stockage a renvoyé des données différentes de celles écrites.',
+    'error_computer_no_shares' => 'L\'ordinateur ne partage encore aucun dossier. Ajoutez-en un dans LendSpare sur cet ordinateur et donnez à cette connexion l\'accès à ce dossier.',
     'error_server_unknown' => 'Le serveur web est inconnu. Choisissez nginx, apache ou frankenphp.',
     'error_server_write' => 'Le fichier n\'a pas pu être écrit. Vérifiez ses permissions.',
     'error_server_htaccess_missing' => 'Il n\'y a pas encore de .htaccess à la racine du site. Copiez d\'abord ht.access vers .htaccess.',

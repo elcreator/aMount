@@ -52,6 +52,7 @@ return [
     'error_size_range' => 'La dimensione minima non deve superare la dimensione massima.',
     'error_patterns' => 'Questi pattern non sono utilizzabili.',
     'error_probe_mismatch' => 'L\'archivio ha restituito dati diversi da quelli scritti.',
+    'error_computer_no_shares' => 'Il computer non condivide ancora nessuna cartella. Aggiungine una in LendSpare su quel computer e consenti a questa connessione di accedervi.',
     'error_server_unknown' => 'Il web server non è riconosciuto. Scegli nginx, apache o frankenphp.',
     'error_server_write' => 'Impossibile scrivere il file. Controlla i suoi permessi.',
     'error_server_htaccess_missing' => 'Nella root del sito non c\'è ancora un file .htaccess. Copia prima ht.access in .htaccess.',

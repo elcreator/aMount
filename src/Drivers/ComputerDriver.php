@@ -65,6 +65,15 @@ final class ComputerDriver extends Driver
         return X25519::available() ? parent::installCommand() : 'Enable the sodium PHP extension (or use PHP 8.4 or newer)';
     }
 
+    /**
+     * A computer refuses hidden names, and deleting is off in its folders unless its person
+     * allowed it: a written probe could not pass, or would stay on their disk.
+     */
+    public function testsByReading(): bool
+    {
+        return true;
+    }
+
     /** The computer writes through a temporary name: a refused write leaves nothing to clean up. */
     public function writesAtomically(): bool
     {
@@ -99,8 +108,9 @@ final class ComputerDriver extends Driver
             throw new RuntimeException('No LendSpare API key: give this mount one, or set cms.settings.aMount.computers.api_key.');
         }
         $url = trim((string) ($config['gateway'] ?? ''));
-        // Mounts saved before the move carry the old default: the computers are on LendSpare now.
-        if ($url === '' || rtrim($url, '/') === Gateway::LEGACY_URL) {
+        // The form saves its own default, and older mounts the old one: both mean the configured
+        // LendSpare, or the key it issued would go to another server ("Invalid API key").
+        if (in_array(rtrim($url, '/'), ['', Gateway::DEFAULT_URL, Gateway::LEGACY_URL], true)) {
             $url = Gateway::defaultUrl();
         }
         $gateway = self::$gatewayFactory !== null ? (self::$gatewayFactory)($key, $url) : new Gateway($key, $url);

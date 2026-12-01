@@ -52,6 +52,7 @@ return [
     'error_size_range' => 'Минималният размер не трябва да надвишава максималния.',
     'error_patterns' => 'Тези шаблони не могат да се използват.',
     'error_probe_mismatch' => 'Хранилището върна различни данни от записаните.',
+    'error_computer_no_shares' => 'Компютърът все още не споделя нито една папка. Добавете папка в LendSpare на този компютър и дайте на тази връзка достъп до нея.',
     'error_server_unknown' => 'Уеб сървърът не е познат. Изберете nginx, apache или frankenphp.',
     'error_server_write' => 'Файлът не можа да бъде записан. Проверете правата му.',
     'error_server_htaccess_missing' => 'В главната папка на сайта още няма .htaccess. Първо копирайте ht.access като .htaccess.',

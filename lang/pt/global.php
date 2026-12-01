@@ -52,6 +52,7 @@ return [
     'error_size_range' => 'O tamanho mínimo não pode exceder o tamanho máximo.',
     'error_patterns' => 'Estes padrões não são utilizáveis.',
     'error_probe_mismatch' => 'O armazenamento devolveu dados diferentes dos que foram escritos.',
+    'error_computer_no_shares' => 'O computador ainda não partilha nenhuma pasta. Adicione uma no LendSpare nesse computador e dê a esta ligação acesso a ela.',
     'error_server_unknown' => 'O servidor web não é conhecido. Escolha nginx, apache ou frankenphp.',
     'error_server_write' => 'Não foi possível escrever o ficheiro. Verifique as respetivas permissões.',
     'error_server_htaccess_missing' => 'Ainda não existe um .htaccess na raiz do site. Copie primeiro ht.access para .htaccess.',
