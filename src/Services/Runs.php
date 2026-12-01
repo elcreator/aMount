@@ -37,7 +37,7 @@ class Runs
      *
      * @throws RuntimeException when the rule cannot run now or the user may not start it
      */
-    public function start(Rule $rule, int $userId, string $trigger = 'manual'): Run
+    public function start(Rule $rule, int $userId, string $trigger = 'manual', ?array $payload = null): Run
     {
         if (!Config::isEnabled()) {
             throw new RuntimeException('aMount is disabled.');
@@ -67,6 +67,7 @@ class Runs
             'trigger' => $trigger === 'schedule' ? 'schedule' : 'manual',
             'direction' => 'up',
             'status' => Run::QUEUED,
+            'payload_json' => $payload,
             'heartbeat_at' => now(),
         ]);
 
@@ -81,7 +82,7 @@ class Runs
      * a worker log. The worker validates again when it gets there.
      *
      * @param int[] $entryIds
-     * @param array{to?: ?string, overwrite?: bool, delete_remote?: bool} $options
+     * @param array{to?: ?string, overwrite?: bool, delete_remote?: bool, allow_code?: bool} $options
      *
      * @throws RuntimeException
      */
@@ -144,6 +145,8 @@ class Runs
         // said in its result), instead of refusing the whole download up front.
         $onConflict = in_array($options['on_conflict'] ?? null, ['skip', 'newer'], true) ? $options['on_conflict'] : null;
         $scope = Scope::for($principal);
+        // Decided by the caller at call time and kept with the run: the worker has no request.
+        $allowCode = (bool) ($options['allow_code'] ?? true);
 
         foreach ($entries as $entry) {
             if ($entry->status !== FileEntry::UPLOADED) {
@@ -151,7 +154,7 @@ class Runs
             }
 
             // Throws a plain-English reason when the destination is not allowed.
-            Transfer::destination($scope, $entry, $to, $onConflict !== null ? Transfer::LATER : $overwrite);
+            Transfer::destination($scope, $entry, $to, $onConflict !== null ? Transfer::LATER : $overwrite, $allowCode);
         }
 
         $run = Run::query()->create([
@@ -167,6 +170,7 @@ class Runs
                 'on_conflict' => $onConflict,
                 'quota' => isset($options['quota']) ? (int) $options['quota'] : null,
                 'delete_remote' => !empty($options['delete_remote']),
+                'allow_code' => $allowCode,
                 'results' => [],
             ],
             'files_total' => count($ids),

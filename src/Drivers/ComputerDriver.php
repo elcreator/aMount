@@ -7,6 +7,7 @@ use Elcreator\aMount\Computer\Client;
 use Elcreator\aMount\Computer\Gateway;
 use Elcreator\aMount\Computer\KeySource;
 use Elcreator\aMount\Computer\X25519;
+use Elcreator\aMount\Support\Lang;
 use League\Flysystem\FilesystemAdapter;
 use RuntimeException;
 
@@ -100,7 +101,42 @@ final class ComputerDriver extends Driver
         return ['gateway' => trim((string) ($config['gateway'] ?? ''))];
     }
 
+    /**
+     * A listing proves the computer answers, not that its person let this site in (they are
+     * asked at first use), so the verdict also says what the site may do with each folder tested.
+     */
+    public function readTestMessage(array $config, array $options = []): string
+    {
+        $config += $this->defaults();
+        $named = trim((string) ($config['share'] ?? ''), '/') ?: explode('/', trim((string) ($options['root'] ?? ''), '/'))[0];
+        $folders = [];
+
+        foreach ($this->client($config, $options)->shares() as $share) {
+            $name = (string) ($share['name'] ?? '');
+
+            if ($named !== '' && strcasecmp($name, $named) !== 0) {
+                continue;
+            }
+
+            $access = (string) ($share['access'] ?? '');
+            $access = $access === 'write' && ($share['writable'] ?? true) === false ? 'read' : $access;
+            $folders[] = Lang::get(match ($access) {
+                'write' => 'aMount::global.test_computer_write',
+                'read' => 'aMount::global.test_computer_read',
+                default => 'aMount::global.test_computer_none',
+            }, ['share' => $name]);
+        }
+
+        return trim(parent::readTestMessage($config, $options) . ' ' . implode(' ', $folders));
+    }
+
     protected function adapter(array $config, array $options): FilesystemAdapter
+    {
+        return new Adapter($this->client($config, $options), trim((string) ($config['share'] ?? ''), '/'));
+    }
+
+    /** @param array<string, mixed> $config */
+    private function client(array $config, array $options): Client
     {
         $owner = isset($options['_owner_id']) ? (int) $options['_owner_id'] : null;
         $key = KeySource::resolve((string) ($config['api_key'] ?? ''), $owner);
@@ -114,13 +150,12 @@ final class ComputerDriver extends Driver
             $url = Gateway::defaultUrl();
         }
         $gateway = self::$gatewayFactory !== null ? (self::$gatewayFactory)($key, $url) : new Gateway($key, $url);
-        $client = new Client($gateway, trim((string) $config['computer']), [
+
+        return new Client($gateway, trim((string) $config['computer']), [
             'relay_url' => trim((string) ($config['relay_url'] ?? '')) ?: null,
             'site_mailbox' => filter_var($config['site_mailbox'] ?? true, FILTER_VALIDATE_BOOLEAN),
             'direct' => filter_var($config['direct'] ?? true, FILTER_VALIDATE_BOOLEAN),
         ]);
-
-        return new Adapter($client, trim((string) ($config['share'] ?? ''), '/'));
     }
 
     /** The quota of a site folder files from this computer may fill, in bytes. Always set. */

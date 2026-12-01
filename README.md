@@ -190,7 +190,8 @@ claude plugin install amount@evolution-cms
 - **SFTP needs a pinned host key** (`ssh-keyscan HOST | ssh-keygen -lf -` prints it as `SHA256:...`); a connection to
   a server presenting another key is refused. Several keys may be pinned, so a key can be rotated without downtime.
 - **Downloads back are cautious.** The destination must be a folder the user can write to; nothing is overwritten unless
-  asked and allowed; executable and server-configuration file names are refused unless the user may edit code; files are
+  asked and allowed; executable and server-configuration file names are refused unless the user may edit code (an agent
+  additionally needs eMCP to allow code for the call: code tools on and the `mcp:code` scope); files are
   written to `<name>.amount-part`, size-checked, then renamed. A database dump downloaded back is restored with the CMS's
   own Backup manager (there is no queued restore).
 - **Private files are never served by URL.** Only public rules answer anonymous requests; backups are downloaded through

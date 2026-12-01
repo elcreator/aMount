@@ -5,6 +5,11 @@
 
     var INTERVALS = [0, 15, 60, 360, 1440];
 
+    /** Only a computer decides what happens to a name already taken; other stores are overwritten. */
+    function isComputerMount(uuid) {
+        return (mountByUuid(uuid) || {}).driver === 'ai-computer';
+    }
+
     function ruleCard(r) {
         var msg = h('p', { 'class': 'am-msg', role: 'status' });
         var last = r.last_run;
@@ -15,7 +20,8 @@
                 h('div', { 'class': 'am-card-badges' }, [
                     badge(r.enabled ? t('ui_rule_enabled') : t('ui_rule_disabled'), r.enabled ? 'ok' : 'warn'),
                     badge(r.mode === 'move' ? t('ui_mode_move') : t('ui_mode_copy')),
-                    badge(r.visibility === 'public' ? t('ui_visibility_public') : t('ui_visibility_private'), r.visibility === 'public' ? 'warn' : '')
+                    badge(r.visibility === 'public' ? t('ui_visibility_public') : t('ui_visibility_private'), r.visibility === 'public' ? 'warn' : ''),
+                    r.on_conflict === 'newer' && isComputerMount(r.mount) ? badge(t('ui_rule_conflict_badge'), 'warn') : null
                 ])
             ]),
             h('div', { 'class': 'am-kv' }, [h('span', { text: t('ui_rule_local') }), h('span', { text: '/' + r.local_path })]),
@@ -195,6 +201,10 @@
         var visR = radios('visibility', ['private', 'public'], existing ? existing.visibility : 'private', 'ui_rule_visibility', 'ui_rule_visibility_help');
         var modeWarn = h('p', { 'class': 'am-alert am-alert-warn', text: t('ui_rule_move_warning'), hidden: true });
         var pubInfo = h('p', { 'class': 'am-alert am-alert-info', text: t('ui_rule_public_info'), hidden: true });
+        var conflictR = radios('on_conflict', ['skip', 'newer'], existing && existing.on_conflict === 'newer' ? 'newer' : 'skip', 'ui_rule_conflict', 'ui_rule_conflict_help');
+        function syncConflict() { conflictR.el.hidden = !isComputerMount(mountSel.value); }
+        mountSel.addEventListener('change', syncConflict);
+        syncConflict();
         function syncWarnings() {
             modeWarn.hidden = modeR.value() !== 'move';
             pubInfo.hidden = visR.value() !== 'public';
@@ -203,7 +213,8 @@
         Object.keys(visR.inputs).forEach(function (k) { visR.inputs[k].addEventListener('change', function () { syncWarnings(); checkLocal(); }); });
         fields.mode = { error: h('p', { 'class': 'am-field-error', role: 'alert', hidden: true }), input: null };
         fields.visibility = { error: h('p', { 'class': 'am-field-error', role: 'alert', hidden: true }), input: null };
-        add(box.body, [modeR.el, fields.mode.error, modeWarn, visR.el, fields.visibility.error, pubInfo]);
+        fields.on_conflict = { error: h('p', { 'class': 'am-field-error', role: 'alert', hidden: true }), input: null };
+        add(box.body, [modeR.el, fields.mode.error, modeWarn, conflictR.el, fields.on_conflict.error, visR.el, fields.visibility.error, pubInfo]);
 
         // --- Filters
         var filters = h('fieldset', null, h('legend', { text: t('ui_rule_filters') }));
@@ -270,6 +281,7 @@
                 local_path: localInput.value.trim().replace(/^\/+|\/+$/g, ''),
                 remote_prefix: remoteInput.value.trim().replace(/^\/+|\/+$/g, ''),
                 mode: modeR.value(),
+                on_conflict: isComputerMount(mountSel.value) ? conflictR.value() : 'skip',
                 visibility: visR.value(),
                 recursive: recursive.input.checked,
                 include: lines(includeF.input.value),

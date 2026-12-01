@@ -325,7 +325,7 @@ final class Mounts
                     throw new \RuntimeException(AmountException::text('aMount::global.error_computer_no_shares'));
                 }
 
-                return ['ok' => true, 'message' => AmountException::text('aMount::global.test_ok')];
+                return ['ok' => true, 'message' => Drivers::get($mount->driver)->readTestMessage($mount->credentials(), $mount->driverOptions())];
             }
 
             $fs->write($key, $payload);

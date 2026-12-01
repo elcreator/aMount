@@ -17,6 +17,7 @@ use Elcreator\aMount\Services\Actor;
 use Elcreator\aMount\Services\AmountException;
 use Elcreator\aMount\Services\Delivery;
 use Elcreator\aMount\Services\Mounts;
+use Elcreator\aMount\Services\Rules;
 use Elcreator\aMount\Services\Transfer;
 use League\Flysystem\Filesystem;
 use Symfony\Component\HttpFoundation\Request;
@@ -33,6 +34,8 @@ final class FakeComputerGateway extends Gateway
     public string $onConflict = 'newer';
     public int $quota = 1 << 30;
     public ?string $publicOverride = null;
+    /** What an approved site gets: access and whether the folder is writable at all. */
+    public array $grant = ['access' => 'write', 'writable' => true];
     public array $log = [];
 
     public function __construct(public string $root)
@@ -72,7 +75,7 @@ final class FakeComputerGateway extends Gateway
         $path = $this->root . '/' . ($req['path'] ?? '');
         switch ($req['op']) {
             case 'shares':
-                $answer(['ok' => true, 'shares' => [['name' => 'sqlbackups', 'writable' => true, 'access' => in_array($site, $this->approved, true) ? 'write' : '',
+                $answer(['ok' => true, 'shares' => [['name' => 'sqlbackups', 'writable' => $this->grant['writable'], 'access' => in_array($site, $this->approved, true) ? $this->grant['access'] : '',
                     'quota' => $this->quota, 'used' => 0, 'state' => 'ok']]]);
                 break;
             case 'stat':
@@ -143,7 +146,7 @@ final class FakeComputerGateway extends Gateway
         $s['ups'][$n] = $s['keys']->openUpAsComputer($n, $last, $bytes);
         if ($last) {
             $path = $this->root . '/' . $s['req']['path'];
-            @mkdir(dirname($path), 0775, true);
+            amountEnsureDir(dirname($path));
             file_put_contents($path, implode('', $s['ups']));
             touch($path, (int) $s['req']['mtime']);
             $s['responses'][] = $s['keys']->sealResponseAsComputer(count($s['responses']), ['ok' => true, 'written' => true, 'size' => filesize($path)]);
@@ -424,4 +427,70 @@ it('knows a mailbox request early, with or without a trailing slash and under a 
     expect(\Elcreator\aMount\Listeners\NotFound::isMailbox('/shop' . $mine, '/shop/'))->toBeTrue()
         ->and(\Elcreator\aMount\Listeners\NotFound::isMailbox('/blog/amount-mesh/v1/x'))->toBeFalse()
         ->and(\Elcreator\aMount\Listeners\NotFound::isMailbox('/index.php?q=page'))->toBeFalse();
+});
+
+it('says after a successful test what the site may do with the folder: nothing yet, read or write', function () {
+    $g = computerSetup();
+    amountAdmin();
+    $test = static fn (array $config = [], array $options = []) => (new Mounts(Actor::for(1)))
+        ->testDraft(['driver' => 'ai-computer', 'config' => ['computer' => 'mypc'] + $config, 'options' => $options]);
+
+    // Nobody was asked yet: the computer still lists its folders, so the test passes and says so.
+    $result = $test();
+    expect($result['ok'])->toBeTrue($result['message'])
+        ->and($result['message'])->toContain('"sqlbackups": this site may do nothing with it yet')->toContain('asked');
+
+    $g->approved[] = Seal::b64url(SiteIdentity::publicKey());
+    expect($test()['message'])->toContain('may read and write it');
+
+    $g->grant = ['access' => 'read', 'writable' => true];
+    expect($test(['share' => 'sqlbackups'])['message'])->toContain('may read it');
+
+    $g->grant = ['access' => 'write', 'writable' => false];
+    expect($test(['share' => 'sqlbackups'])['message'])->toContain('may read it')->not->toContain('write');
+});
+
+it('saves "newer" on a computer rule only for who may modify the folder, and then updates the copy there', function () {
+    $g = computerSetup();
+    $g->approved[] = Seal::b64url(SiteIdentity::publicKey());
+    amountAdmin();
+    // Sees assets/files (a top-level entry of the root) but may not modify it.
+    $restricted = amountUser(2, ['amount', 'file_manager'], [5], null, 'assets');
+    amountSite(['assets/files/a.txt' => ['new on the site', 1_750_000_000]]);
+    $input = static fn (int $user, string $conflict) => [
+        'mount' => (new Mounts(Actor::for($user)))->create(['name' => 'pc' . $user . $conflict, 'driver' => 'ai-computer', 'config' => ['computer' => '7', 'share' => 'sqlbackups']])->uuid,
+        'local_path' => 'assets/files', 'min_age' => 0, 'on_conflict' => $conflict,
+    ];
+
+    $refused = null;
+    try {
+        (new Rules(Actor::for($restricted)))->create($input($restricted, 'newer'));
+    } catch (AmountException $e) {
+        $refused = $e;
+    }
+    expect(array_keys($refused?->errors ?? []))->toBe(['on_conflict']);
+    expect((new Rules(Actor::for($restricted)))->create($input($restricted, 'skip'))->on_conflict)->toBe('skip')
+        // A one-off delivery is decided by the caller (eMCP's destructive permission), as before.
+        ->and((new Rules(Actor::for($restricted)))->createEphemeral(['on_conflict' => 'newer'] + $input($restricted, 'skip'))->on_conflict)->toBe('newer');
+
+    file_put_contents($g->root . '/a.txt', 'old on the computer');
+    touch($g->root . '/a.txt', 1_700_000_000);
+    $rules = new Rules(Actor::for(1));
+    $rule = $rules->create($input(1, 'newer'));
+
+    expect($rules->present($rule)['on_conflict'])->toBe('newer');
+    amountSync($rule);
+    expect(file_get_contents($g->root . '/a.txt'))->toBe('new on the site');
+});
+
+it('offers the conflict choice in the rule form and shows it in the list', function () {
+    $js = (string) file_get_contents(dirname(__DIR__, 2) . '/views/partials/script-folders.blade.php');
+
+    expect($js)->toContain("radios('on_conflict', ['skip', 'newer']")
+        ->toContain('on_conflict: isComputerMount(mountSel.value) ? conflictR.value()')
+        ->toContain("t('ui_rule_conflict_badge')");
+
+    $lang = require dirname(__DIR__, 2) . '/lang/en/global.php';
+    expect($lang)->toHaveKeys(['ui_rule_conflict', 'ui_on_conflict_skip', 'ui_on_conflict_newer', 'ui_rule_conflict_help_skip',
+        'ui_rule_conflict_help_newer', 'ui_rule_conflict_badge', 'error_conflict_denied']);
 });

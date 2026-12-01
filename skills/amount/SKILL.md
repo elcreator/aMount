@@ -131,7 +131,9 @@ Fetch source images from a computer with `amount.fetch`, edit them with
 
 - Mounts and standing rules are created on the aMount page, not through MCP.
 - Only paths the manager can see (and, for writes, modify) in the file manager are allowed;
-  executable files are never written. Symbolic links and junctions are never followed: a
+  executable and server-configuration files are written (or removed by `move`) only when eMCP
+  allows code for the call (code tools on, token scope `mcp:code`) and the manager may edit code.
+  Symbolic links and junctions are never followed: a
   path through a linked folder is refused, and links inside a copied folder are skipped.
 - A mount connects only where an administrator allows: a mount last set up by a
   non-administrator reaches public addresses only (never this server or the internal
