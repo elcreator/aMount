@@ -52,6 +52,7 @@ return [
     'error_size_range' => 'Minimistorleken får inte överstiga maximistorleken.',
     'error_patterns' => 'De här mönstren kan inte användas.',
     'error_probe_mismatch' => 'Lagringen returnerade andra data än de som skrevs.',
+    'error_computer_no_shares' => 'Datorn delar ingen mapp ännu. Lägg till en i LendSpare på den datorn och ge den här anslutningen åtkomst till den.',
     'error_server_unknown' => 'Webbservern är okänd. Välj nginx, apache eller frankenphp.',
     'error_server_write' => 'Filen kunde inte skrivas. Kontrollera dess behörigheter.',
     'error_server_htaccess_missing' => 'Det finns ännu ingen .htaccess i webbplatsens rot. Kopiera först ht.access till .htaccess.',

@@ -52,6 +52,7 @@ return [
     'error_size_range' => 'Minimumsstørrelsen må ikke overstige maksimumsstørrelsen.',
     'error_patterns' => 'Disse mønstre kan ikke bruges.',
     'error_probe_mismatch' => 'Lageret returnerede andre data, end der blev skrevet.',
+    'error_computer_no_shares' => 'Computeren deler ingen mapper endnu. Tilføj en i LendSpare på den computer, og giv denne forbindelse adgang til den.',
     'error_server_unknown' => 'Webserveren er ukendt. Vælg nginx, apache eller frankenphp.',
     'error_server_write' => 'Filen kunne ikke skrives. Kontroller dens tilladelser.',
     'error_server_htaccess_missing' => 'Der er endnu ingen .htaccess i webstedets rod. Kopier ht.access til .htaccess først.',

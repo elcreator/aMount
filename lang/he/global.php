@@ -52,6 +52,7 @@ return [
     'error_size_range' => 'הגודל המינימלי אינו יכול לעלות על הגודל המקסימלי.',
     'error_patterns' => 'לא ניתן להשתמש בתבניות האלה.',
     'error_probe_mismatch' => 'האחסון החזיר נתונים שונים מאלה שנכתבו.',
+    'error_computer_no_shares' => 'המחשב עדיין לא משתף אף תיקייה. הוסיפו תיקייה ב-LendSpare באותו מחשב ותנו לחיבור הזה גישה אליה.',
     'error_server_unknown' => 'שרת האינטרנט אינו מוכר. בחרו nginx, apache או frankenphp.',
     'error_server_write' => 'לא ניתן היה לכתוב את הקובץ. בדקו את ההרשאות שלו.',
     'error_server_htaccess_missing' => 'עדיין אין קובץ .htaccess בתיקיית השורש של האתר. העתיקו קודם את ht.access אל .htaccess.',

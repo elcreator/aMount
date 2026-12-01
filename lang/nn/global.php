@@ -52,6 +52,7 @@ return [
     'error_size_range' => 'Minste storleik kan ikkje vere større enn største storleik.',
     'error_patterns' => 'Desse mønstera kan ikkje brukast.',
     'error_probe_mismatch' => 'Lagringa returnerte andre data enn dei som vart skrivne.',
+    'error_computer_no_shares' => 'Datamaskina deler inga mappe enno. Legg til ei i LendSpare på den datamaskina, og gje denne tilkoplinga tilgang til henne.',
     'error_server_unknown' => 'Vevtenaren er ukjend. Vel nginx, apache eller frankenphp.',
     'error_server_write' => 'Fila kunne ikkje skrivast. Sjekk løyva til fila.',
     'error_server_htaccess_missing' => 'Det finst ingen .htaccess i rota til nettstaden enno. Kopier ht.access til .htaccess først.',

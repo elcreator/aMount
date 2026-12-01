@@ -52,6 +52,7 @@ return [
     'error_size_range' => 'De minimumgrootte mag niet groter zijn dan de maximumgrootte.',
     'error_patterns' => 'Deze patronen zijn niet bruikbaar.',
     'error_probe_mismatch' => 'De opslag gaf andere gegevens terug dan er zijn geschreven.',
+    'error_computer_no_shares' => 'De computer deelt nog geen map. Voeg er in LendSpare op die computer een toe en geef deze verbinding er toegang toe.',
     'error_server_unknown' => 'De webserver is onbekend. Kies nginx, apache of frankenphp.',
     'error_server_write' => 'Het bestand kon niet worden geschreven. Controleer de rechten ervan.',
     'error_server_htaccess_missing' => 'Er is nog geen .htaccess in de siteroot. Kopieer eerst ht.access naar .htaccess.',

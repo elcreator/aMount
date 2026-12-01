@@ -52,6 +52,7 @@ return [
     'error_size_range' => 'Minimální velikost nesmí překročit maximální velikost.',
     'error_patterns' => 'Tyto vzory nelze použít.',
     'error_probe_mismatch' => 'Úložiště vrátilo jiná data, než byla zapsána.',
+    'error_computer_no_shares' => 'Počítač zatím nesdílí žádnou složku. Přidejte ji v LendSpare na tomto počítači a povolte k ní tomuto připojení přístup.',
     'error_server_unknown' => 'Webový server není znám. Zvolte nginx, apache nebo frankenphp.',
     'error_server_write' => 'Soubor se nepodařilo zapsat. Zkontrolujte jeho oprávnění.',
     'error_server_htaccess_missing' => 'V kořeni webu zatím není soubor .htaccess. Nejprve zkopírujte ht.access do .htaccess.',

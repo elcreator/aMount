@@ -52,6 +52,7 @@ return [
     'error_size_range' => 'Мінімальний розмір не може перевищувати максимальний.',
     'error_patterns' => 'Ці шаблони непридатні.',
     'error_probe_mismatch' => 'Сховище повернуло інші дані, ніж було записано.',
+    'error_computer_no_shares' => 'Комп\'ютер ще не ділиться жодною папкою. Додайте її в LendSpare на цьому комп\'ютері й надайте цьому підключенню доступ до неї.',
     'error_server_unknown' => 'Невідомий вебсервер. Виберіть nginx, apache або frankenphp.',
     'error_server_write' => 'Не вдалося записати файл. Перевірте його права доступу.',
     'error_server_htaccess_missing' => 'У корені сайту ще немає .htaccess. Спершу скопіюйте ht.access у .htaccess.',

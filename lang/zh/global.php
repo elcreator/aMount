@@ -52,6 +52,7 @@ return [
     'error_size_range' => '最小大小不能超过最大大小。',
     'error_patterns' => '这些匹配模式不可用。',
     'error_probe_mismatch' => '存储返回的数据与写入的数据不一致。',
+    'error_computer_no_shares' => '这台电脑尚未共享任何文件夹。请在该电脑的 LendSpare 中添加一个文件夹，并授予此连接访问权限。',
     'error_server_unknown' => '未知的 Web 服务器。请选择 nginx、apache 或 frankenphp。',
     'error_server_write' => '无法写入文件。请检查其权限。',
     'error_server_htaccess_missing' => '网站根目录中尚无 .htaccess。请先将 ht.access 复制为 .htaccess。',

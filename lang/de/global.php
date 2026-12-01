@@ -52,6 +52,7 @@ return [
     'error_size_range' => 'Die Mindestgröße darf die Höchstgröße nicht überschreiten.',
     'error_patterns' => 'Diese Muster sind nicht verwendbar.',
     'error_probe_mismatch' => 'Der Speicher hat andere Daten zurückgegeben als geschrieben wurden.',
+    'error_computer_no_shares' => 'Der Computer gibt noch keinen Ordner frei. Fügen Sie in LendSpare auf diesem Computer einen hinzu und gewähren Sie dieser Verbindung Zugriff darauf.',
     'error_server_unknown' => 'Der Webserver ist nicht bekannt. Wählen Sie nginx, apache oder frankenphp.',
     'error_server_write' => 'Die Datei konnte nicht geschrieben werden. Prüfen Sie ihre Berechtigungen.',
     'error_server_htaccess_missing' => 'Im Stammverzeichnis der Website gibt es noch keine .htaccess. Kopieren Sie zuerst ht.access nach .htaccess.',

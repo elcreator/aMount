@@ -52,6 +52,7 @@ return [
     'error_size_range' => '最小サイズは最大サイズを超えてはいけません。',
     'error_patterns' => 'これらのパターンは使用できません。',
     'error_probe_mismatch' => 'ストアが書き込んだデータと異なるデータを返しました。',
+    'error_computer_no_shares' => 'このコンピューターはまだフォルダーを共有していません。そのコンピューターの LendSpare でフォルダーを追加し、この接続にアクセスを許可してください。',
     'error_server_unknown' => 'Web サーバーが不明です。nginx、apache、frankenphp のいずれかを選択してください。',
     'error_server_write' => 'ファイルを書き込めませんでした。パーミッションを確認してください。',
     'error_server_htaccess_missing' => 'サイトルートにまだ .htaccess がありません。先に ht.access を .htaccess にコピーしてください。',

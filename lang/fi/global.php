@@ -52,6 +52,7 @@ return [
     'error_size_range' => 'Vähimmäiskoko ei saa ylittää enimmäiskokoa.',
     'error_patterns' => 'Nämä kuviot eivät ole käyttökelpoisia.',
     'error_probe_mismatch' => 'Tallennustila palautti eri tiedot kuin mitä siihen kirjoitettiin.',
+    'error_computer_no_shares' => 'Tietokone ei vielä jaa yhtään kansiota. Lisää kansio LendSparessa kyseisellä tietokoneella ja anna tälle yhteydelle oikeus käyttää sitä.',
     'error_server_unknown' => 'Verkkopalvelinta ei tunneta. Valitse nginx, apache tai frankenphp.',
     'error_server_write' => 'Tiedostoa ei voitu kirjoittaa. Tarkista sen käyttöoikeudet.',
     'error_server_htaccess_missing' => 'Sivuston juuressa ei ole vielä .htaccess-tiedostoa. Kopioi ensin ht.access nimellä .htaccess.',

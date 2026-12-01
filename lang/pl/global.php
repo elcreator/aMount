@@ -52,6 +52,7 @@ return [
     'error_size_range' => 'Rozmiar minimalny nie może przekraczać rozmiaru maksymalnego.',
     'error_patterns' => 'Tych wzorców nie można użyć.',
     'error_probe_mismatch' => 'Magazyn zwrócił inne dane niż zapisane.',
+    'error_computer_no_shares' => 'Komputer nie udostępnia jeszcze żadnego folderu. Dodaj folder w LendSpare na tym komputerze i przyznaj temu połączeniu dostęp do niego.',
     'error_server_unknown' => 'Nieznany serwer WWW. Wybierz nginx, apache lub frankenphp.',
     'error_server_write' => 'Nie udało się zapisać pliku. Sprawdź jego uprawnienia.',
     'error_server_htaccess_missing' => 'W katalogu głównym witryny nie ma jeszcze pliku .htaccess. Najpierw skopiuj ht.access jako .htaccess.',
