@@ -53,6 +53,7 @@ return [
     'error_size_range' => 'The minimum size must not exceed the maximum size.',
     'error_patterns' => 'These patterns are not usable.',
     'error_probe_mismatch' => 'The store returned different data than was written.',
+    'error_computer_no_shares' => 'The computer shares no folder yet. Add one in LendSpare on that computer and give this connection access to it.',
     'error_server_unknown' => 'The web server is not known. Choose nginx, apache or frankenphp.',
     'error_server_write' => 'The file could not be written. Check its permissions.',
     'error_server_htaccess_missing' => 'There is no .htaccess in the site root yet. Copy ht.access to .htaccess first.',

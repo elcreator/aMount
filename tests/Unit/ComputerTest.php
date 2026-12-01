@@ -13,8 +13,10 @@ use Elcreator\aMount\Drivers\ComputerDriver;
 use Elcreator\aMount\Mcp\Operations;
 use Elcreator\aMount\Models\Mount;
 use Elcreator\aMount\Models\Run;
+use Elcreator\aMount\Services\Actor;
 use Elcreator\aMount\Services\AmountException;
 use Elcreator\aMount\Services\Delivery;
+use Elcreator\aMount\Services\Mounts;
 use Elcreator\aMount\Services\Transfer;
 use League\Flysystem\Filesystem;
 use Symfony\Component\HttpFoundation\Request;
@@ -239,6 +241,21 @@ it('lists, reads and writes a computer folder once the person approved this site
     expect(file_get_contents($g->root . '/2025/09/new.txt'))->toBe('fresh');
 });
 
+it('tests a computer mount by reading only: it writes nothing into the folders', function () {
+    $g = computerSetup();
+    amountAdmin();
+    $g->approved[] = Seal::b64url(SiteIdentity::publicKey());
+    $before = iterator_count(new RecursiveIteratorIterator(new RecursiveDirectoryIterator($g->root, FilesystemIterator::SKIP_DOTS)));
+
+    foreach (['', '2025'] as $share) {
+        $result = (new Mounts(Actor::for(1)))->testDraft(['driver' => 'ai-computer', 'config' => ['computer' => 'mypc', 'share' => $share]]);
+        expect($result['ok'])->toBeTrue($result['message']);
+    }
+
+    expect(iterator_count(new RecursiveIteratorIterator(new RecursiveDirectoryIterator($g->root, FilesystemIterator::SKIP_DOTS))))->toBe($before)
+        ->and($g->log)->not->toContain('write');
+});
+
 it('keeps a newer file on the computer and says why, and refuses over the folder quota', function () {
     $g = computerSetup();
     $g->approved[] = Seal::b64url(SiteIdentity::publicKey());
@@ -371,6 +388,24 @@ it('reaches the computers on LendSpare, and a mount saved with the old ai.artur.
         $adapter->invoke(new ComputerDriver(), ['computer' => 'mypc', 'gateway' => $gateway], []);
     }
     expect($urls)->toBe(['https://lendspare.com/api/v1', 'https://lendspare.com/api/v1', 'https://relay.example/api/v1']);
+});
+
+it('sends a mount saved with the form\'s default address to the configured LendSpare', function () {
+    putenv('AMOUNT_LENDSPARE_URL=http://localhost:8090/api/v1');
+    putenv('AMOUNT_GATEWAY_KEY=test-key');
+    $urls = [];
+    ComputerDriver::$gatewayFactory = static function (string $key, string $url) use (&$urls) {
+        $urls[] = $url;
+
+        return new FakeComputerGateway(AMOUNT_TEST_REMOTE);
+    };
+    $adapter = new ReflectionMethod(ComputerDriver::class, 'adapter');
+    foreach ([Gateway::DEFAULT_URL, Gateway::DEFAULT_URL . '/', 'https://relay.example/api/v1'] as $gateway) {
+        $adapter->invoke(new ComputerDriver(), ['computer' => 'mypc', 'gateway' => $gateway], []);
+    }
+    putenv('AMOUNT_LENDSPARE_URL');
+
+    expect($urls)->toBe(['http://localhost:8090/api/v1', 'http://localhost:8090/api/v1', 'https://relay.example/api/v1']);
 });
 
 it('uses a LendSpare key: the mount\'s own, else the configured one, never another service\'s', function () {

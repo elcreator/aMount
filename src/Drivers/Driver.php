@@ -77,6 +77,15 @@ abstract class Driver
     }
 
     /**
+     * Whether "Test connection" only lists the folder instead of writing, reading back and
+     * deleting a probe object.
+     */
+    public function testsByReading(): bool
+    {
+        return false;
+    }
+
+    /**
      * Whether the settings name a path on this machine (a folder, a ZIP file).
      * Such a mount reads and writes anything the PHP process can reach, outside
      * the file manager's root, so only an administrator may configure one.

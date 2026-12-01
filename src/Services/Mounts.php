@@ -315,6 +315,19 @@ final class Mounts
 
         try {
             $fs = $mount->filesystem();
+
+            if (Drivers::get($mount->driver)->testsByReading()) {
+                $root = $this->base($mount);
+                $found = $fs->listContents($root, false)->toArray();
+
+                // The top of a computer lists its shared folders.
+                if ($found === [] && $root === '' && trim((string) ($mount->credentials()['share'] ?? '')) === '') {
+                    throw new \RuntimeException(AmountException::text('aMount::global.error_computer_no_shares'));
+                }
+
+                return ['ok' => true, 'message' => AmountException::text('aMount::global.test_ok')];
+            }
+
             $fs->write($key, $payload);
             $read = $fs->read($key);
             $fs->delete($key);

@@ -66,7 +66,8 @@ if (str_starts_with($uri, '/manager/')) {
     }
 }
 
-$env = [
+// The plugin's own settings come from the environment: php-cgi must see them as php -S does.
+$env = array_filter(getenv(), static fn(string $name) => str_starts_with($name, 'AMOUNT_') || str_starts_with($name, 'EVO_'), ARRAY_FILTER_USE_KEY) + [
     'GATEWAY_INTERFACE' => 'CGI/1.1',
     'REDIRECT_STATUS' => '200',
     'SERVER_PROTOCOL' => $_SERVER['SERVER_PROTOCOL'] ?? 'HTTP/1.1',
