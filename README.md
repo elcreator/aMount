@@ -17,6 +17,12 @@ background: database backups, media, anything a manager can see in the file mana
   browse, deliver a file ("put the result on my Google Drive") and fetch one back, with exactly the rights of the
   manager they act for. Other packages use the same thing through `Elcreator\aMount\Services\Delivery`.
 
+## See it in action
+
+[![Copy rule with live progress](https://raw.githubusercontent.com/elcreator/videoassets/main/aMount/07-offload-copy.webp)](https://github.com/elcreator/videoassets/blob/main/aMount/07-offload-copy.mp4)
+
+More: [all 22 demo clips](https://github.com/elcreator/videoassets/blob/main/aMount/README.md)
+
 ## Install
 
 ```sh
@@ -34,10 +40,14 @@ WebDAV (each package goes through the CMS's `package:installrequire`, which undo
 php artisan amount:drivers --install=s3,sftp,webdav
 ```
 
+[![Driver list grouped by kind](https://raw.githubusercontent.com/elcreator/videoassets/main/aMount/03-driver-list.webp)](https://github.com/elcreator/videoassets/blob/main/aMount/03-driver-list.mp4)
+
 Administrators can also click **Install** next to a missing driver in the manager. The page doesn't run Composer
 itself: it queues a task for the CMS task worker (the same queue the Extras module installs through) and shows its
 progress. That needs a running `system:task-worker` (the CMS cron line starts it) and a `core/vendor` directory the
 worker can write to. Other managers see the command to pass on.
+
+[![Installing a driver from the page](https://raw.githubusercontent.com/elcreator/videoassets/main/aMount/18-driver-install.webp)](https://github.com/elcreator/videoassets/blob/main/aMount/18-driver-install.mp4)
 
 > **Upgrading from a version that required S3, SFTP and WebDAV:** `composer update` removes those packages if nothing
 > else needs them, and mounts using them then report the install command instead of connecting. Install the drivers
@@ -55,6 +65,8 @@ disk (no account needed).
 
 Administrators (role 1) get both. Nobody else gets anything by default: grant `amount` to a role in
 *Users -> Roles*. Holding `amount` never widens what a manager may see.
+
+[![aMount permissions on the Editor role](https://raw.githubusercontent.com/elcreator/videoassets/main/aMount/19-permissions-roles.webp)](https://github.com/elcreator/videoassets/blob/main/aMount/19-permissions-roles.mp4)
 
 ## Queue
 
@@ -74,6 +86,10 @@ That needs the usual one-line cron entry:
 
 The Mounts tab shows which queue is active and whether it looks healthy. A run whose worker died is queued again
 automatically after `limits.stale_after` seconds; every step is safe to repeat.
+
+[![Queue warning, then a healthy queue](https://raw.githubusercontent.com/elcreator/videoassets/main/aMount/02-queue-health.webp)](https://github.com/elcreator/videoassets/blob/main/aMount/02-queue-health.mp4)
+
+[![Scheduled rule started by the scheduler](https://raw.githubusercontent.com/elcreator/videoassets/main/aMount/10-scheduled-rule.webp)](https://github.com/elcreator/videoassets/blob/main/aMount/10-scheduled-rule.mp4)
 
 ## Serving offloaded public files
 
@@ -105,6 +121,12 @@ for the folders your public rules use; the *Probe* button checks that it works.
 
 `php artisan amount:server nginx --write` writes the file; `--probe` tests it. Serving can be switched off with
 `serve.enabled = false`; `serve.mode` chooses redirect, proxy or auto (redirect when the mount has a public URL).
+
+[![Old URL still shows a moved photo](https://raw.githubusercontent.com/elcreator/videoassets/main/aMount/14-serve-public-file.webp)](https://github.com/elcreator/videoassets/blob/main/aMount/14-serve-public-file.mp4)
+
+[![Old URL redirects to the bucket](https://raw.githubusercontent.com/elcreator/videoassets/main/aMount/15-serve-redirect.webp)](https://github.com/elcreator/videoassets/blob/main/aMount/15-serve-redirect.mp4)
+
+[![Server tab with rules and a passing check](https://raw.githubusercontent.com/elcreator/videoassets/main/aMount/16-server-tab.webp)](https://github.com/elcreator/videoassets/blob/main/aMount/16-server-tab.mp4)
 
 ## My computer (LendSpare)
 
@@ -155,6 +177,8 @@ access, and **this site's code**.
   page was opened at); `amount.fetch`/`deliver` take `site` and refuse a domain this
   installation does not serve.
 
+[![My computers box and Connect LendSpare](https://raw.githubusercontent.com/elcreator/videoassets/main/aMount/22-my-computers.webp)](https://github.com/elcreator/videoassets/blob/main/aMount/22-my-computers.mp4)
+
 ## AI agents (MCP)
 
 With [eMCP](https://github.com/evolution-cms/evo-mcp) installed, agents get `amount.*` tools on
@@ -198,6 +222,12 @@ claude plugin install amount@evolution-cms
   the authenticated manager endpoint, which re-checks that the manager may see the original.
 - Every POST carries the manager's CSRF token; secrets never appear in responses, logs or error messages.
 
+[![Editor confined to her own folder](https://raw.githubusercontent.com/elcreator/videoassets/main/aMount/20-editor-confined.webp)](https://github.com/elcreator/videoassets/blob/main/aMount/20-editor-confined.mp4)
+
+[![Private file downloaded through the manager](https://raw.githubusercontent.com/elcreator/videoassets/main/aMount/17-private-download.webp)](https://github.com/elcreator/videoassets/blob/main/aMount/17-private-download.mp4)
+
+[![Download back of two videos](https://raw.githubusercontent.com/elcreator/videoassets/main/aMount/13-download-back.webp)](https://github.com/elcreator/videoassets/blob/main/aMount/13-download-back.mp4)
+
 ## Configuration
 
 Override any key in `core/custom/config/cms/settings/aMount.php`; defaults are in `config/aMount.php` (`enable`, `queue`,
@@ -208,5 +238,17 @@ Override any key in `core/custom/config/cms/settings/aMount.php`; defaults are i
 The suite borrows an Evolution CMS core's autoloader. Point `EVO_CORE_PATH_TEST` at a core with dev dependencies
 installed and run `php $EVO_CORE_PATH_TEST/vendor/pestphp/pest/bin/pest --no-coverage` from this directory. See
 `AGENTS.md` for the architecture and `ci/README.md` for building a full CMS with the plugin inside (Docker).
+
+## Demo clips
+
+- [Opening aMount from the Modules menu](https://github.com/elcreator/videoassets/blob/main/aMount/01-open-module.mp4)
+- [Adding a site-wide local folder mount](https://github.com/elcreator/videoassets/blob/main/aMount/04-add-local-mount.mp4)
+- [Adding a personal S3 mount](https://github.com/elcreator/videoassets/blob/main/aMount/05-add-s3-mount.mp4)
+- [Testing a saved mount and a failing draft](https://github.com/elcreator/videoassets/blob/main/aMount/06-test-mount.mp4)
+- [Move rule removing local copies](https://github.com/elcreator/videoassets/blob/main/aMount/08-offload-move.mp4)
+- [Cancelling a running transfer](https://github.com/elcreator/videoassets/blob/main/aMount/09-cancel-run.mp4)
+- [Calculating store usage](https://github.com/elcreator/videoassets/blob/main/aMount/11-how-much-space.mp4)
+- [Browsing the bucket folders](https://github.com/elcreator/videoassets/blob/main/aMount/12-browse-mount.mp4)
+- [amount:drivers and amount:server output](https://github.com/elcreator/videoassets/blob/main/aMount/21-artisan-commands.mp4)
 
 Licence: see `LICENSE`.
