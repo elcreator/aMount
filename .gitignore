@@ -2,4 +2,11 @@
 /.phpunit.cache/
 /dist/
 /tmp/
-/docs/
+# Maintainer notes stay out of git; only the user docs below are tracked.
+/docs/*
+!/docs/computers.md
+!/docs/drivers.md
+!/docs/mcp.md
+!/docs/security.md
+!/docs/serving.md
+!/docs/videos.md
