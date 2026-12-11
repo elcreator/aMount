@@ -1,6 +1,6 @@
 {
   "name": "elcreator/amount",
-  "description": "aMount — mount cloud and remote storage (S3, Google Drive, Dropbox, OneDrive, SFTP, WebDAV and more, via Flysystem) into the Evolution CMS manager: pick folders, and big files such as backups are uploaded in the background, per manager, within what that manager may see.",
+  "description": "aMount helps Evolution CMS site owners keep backups and big media off the web server by mounting any Flysystem storage (S3, Google Drive, Dropbox, SFTP…) into the manager and offloading files in the background.",
   "type": "evolutioncms-plugin",
   "keywords": ["evo", "evocms", "evolution", "evolution-cms", "flysystem", "s3", "google-drive", "dropbox", "backup", "storage", "cloud"],
   "license": "GPL-3.0-or-later",
