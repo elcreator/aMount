@@ -1,0 +1,18 @@
+# Queue and scheduler
+
+Uploads need a worker. Two are supported, chosen with `queue.driver` in `core/custom/config/cms/settings/aMount.php`
+(or `AMOUNT_QUEUE`):
+
+- `auto` (default): [sTask](https://github.com/Seiger/sTask) when installed, otherwise the CMS task queue.
+- `system`: the CMS task queue. Keep `php artisan system:task-worker` running (or let the scheduler start it).
+- `stask`: sTask. Keep `php artisan stask:worker` running.
+
+Scheduled rules and housekeeping are started by `amount:tick`, which aMount adds to the Laravel scheduler every minute.
+That needs the usual one-line cron entry:
+
+```
+* * * * * cd /path/to/core && php artisan schedule:run >> /dev/null 2>&1
+```
+
+The Mounts tab shows which queue is active and whether it looks healthy. A run whose worker died is queued again
+automatically after `limits.stale_after` seconds; every step is safe to repeat.
