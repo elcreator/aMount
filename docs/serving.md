@@ -5,6 +5,14 @@ When a public rule offloads `assets/images` and the local copy is removed (`mode
 CMS** instead of answering 404 itself. The Server tab (and `php artisan amount:server`) generates exactly what is needed
 for the folders your public rules use; the *Probe* button checks that it works.
 
+## See it in action
+
+[![Old URL still shows a moved photo](https://raw.githubusercontent.com/elcreator/videoassets/main/aMount/14-serve-public-file.webp)](https://raw.githubusercontent.com/elcreator/videoassets/main/aMount/14-serve-public-file.mp4)
+
+[![Old URL redirects to the bucket](https://raw.githubusercontent.com/elcreator/videoassets/main/aMount/15-serve-redirect.webp)](https://raw.githubusercontent.com/elcreator/videoassets/main/aMount/15-serve-redirect.mp4)
+
+[![Server tab with rules and a passing check](https://raw.githubusercontent.com/elcreator/videoassets/main/aMount/16-server-tab.webp)](https://raw.githubusercontent.com/elcreator/videoassets/main/aMount/16-server-tab.mp4)
+
 - **nginx** (`ng.inx`): static-file locations answer 404 for missing files before the CMS is asked. Include the generated
   file (`core/custom/amount/amount.nginx.conf`) in the server block **after the deny rules and before the static-files
   location**, then reload nginx:
