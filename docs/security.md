@@ -1,5 +1,13 @@
 # Permissions and security
 
+## See it in action
+
+[![aMount permissions on the Editor role](https://raw.githubusercontent.com/elcreator/videoassets/main/aMount/19-permissions-roles.webp)](https://raw.githubusercontent.com/elcreator/videoassets/main/aMount/19-permissions-roles.mp4)
+
+[![Editor confined to her own folder](https://raw.githubusercontent.com/elcreator/videoassets/main/aMount/20-editor-confined.webp)](https://raw.githubusercontent.com/elcreator/videoassets/main/aMount/20-editor-confined.mp4)
+
+[![Private file downloaded through the manager](https://raw.githubusercontent.com/elcreator/videoassets/main/aMount/17-private-download.webp)](https://raw.githubusercontent.com/elcreator/videoassets/main/aMount/17-private-download.mp4)
+
 ## Permissions
 
 | Permission | Lets a manager |

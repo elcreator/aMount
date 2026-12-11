@@ -8,6 +8,10 @@ to backups"*: `amount.fetch` with `mount="mypc"`, `remote="sqlbackups/2025/08"`,
 use. `amount.computers` lists the account's computers, their folders, quotas and this site's
 access, and **this site's code**.
 
+## See it in action
+
+[![My computers box and Connect LendSpare](https://raw.githubusercontent.com/elcreator/videoassets/main/aMount/22-my-computers.webp)](https://raw.githubusercontent.com/elcreator/videoassets/main/aMount/22-my-computers.mp4)
+
 - **The computer decides.** It shares only folders its person picked, and asks them to allow this
   site the first time (on the desktop and in its settings page) - they compare the code shown
   there with the one on the aMount page (*My computers*). Nothing on the site or on
