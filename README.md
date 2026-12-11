@@ -1,7 +1,10 @@
 # aMount
 
-Mount cloud and remote storage into the **Evolution CMS 3.5+** manager and offload big files to it in the
-background: database backups, media, anything a manager can see in the file manager.
+aMount helps Evolution CMS site owners keep backups and big media off the web server by mounting any Flysystem storage (S3, Google Drive, Dropbox, SFTP…) into the manager and offloading files in the background.
+
+[![Copy rule with live progress](https://raw.githubusercontent.com/elcreator/videoassets/main/aMount/07-offload-copy.webp)](https://raw.githubusercontent.com/elcreator/videoassets/main/aMount/07-offload-copy.mp4)
+
+Mount cloud and remote storage into the manager and offload big files to it in the background: database backups, media, anything a manager can see in the file manager.
 
 - **Any store Flysystem can talk to.** Amazon S3 and compatible (R2, MinIO, Wasabi, Backblaze B2), Google Drive,
   Dropbox, OneDrive, Google Cloud Storage, Azure Blob, SFTP, FTP/FTPS, WebDAV (Nextcloud, ownCloud), Bunny, Alibaba OSS,
@@ -17,16 +20,10 @@ background: database backups, media, anything a manager can see in the file mana
   browse, deliver a file ("put the result on my Google Drive") and fetch one back, with exactly the rights of the
   manager they act for. Other packages use the same thing through `Elcreator\aMount\Services\Delivery`.
 
-## See it in action
-
-[![Copy rule with live progress](https://raw.githubusercontent.com/elcreator/videoassets/main/aMount/07-offload-copy.webp)](https://raw.githubusercontent.com/elcreator/videoassets/main/aMount/07-offload-copy.mp4)
-
-More: [all demo clips](docs/videos.md)
-
 ## Requirements
 
 - Evolution CMS 3.5.2+, PHP 8.3+
-- A queue worker and the scheduler's cron line (see [Queue](#queue))
+- A queue worker and the scheduler's cron line (see [Queue](docs/queue.md))
 - The driver package for each store you use (see [Install](#install))
 
 ## Install
@@ -53,30 +50,15 @@ required S3, SFTP and WebDAV.
 The ready-made zip and Docker images include the S3, SFTP and WebDAV drivers. `php artisan amount:demo --run` seeds a demo on a local
 disk (no account needed).
 
-## Queue
-
-Uploads need a worker. Two are supported, chosen with `queue.driver` in `core/custom/config/cms/settings/aMount.php`
-(or `AMOUNT_QUEUE`):
-
-- `auto` (default): [sTask](https://github.com/Seiger/sTask) when installed, otherwise the CMS task queue.
-- `system`: the CMS task queue. Keep `php artisan system:task-worker` running (or let the scheduler start it).
-- `stask`: sTask. Keep `php artisan stask:worker` running.
-
-Scheduled rules and housekeeping are started by `amount:tick`, which aMount adds to the Laravel scheduler every minute.
-That needs the usual one-line cron entry:
-
-```
-* * * * * cd /path/to/core && php artisan schedule:run >> /dev/null 2>&1
-```
-
-The Mounts tab shows which queue is active and whether it looks healthy. A run whose worker died is queued again
-automatically after `limits.stale_after` seconds; every step is safe to repeat.
-
 ## Quick start
 
 1. Grant `amount` to a role in *Users -> Roles* (administrators already have it) and open **aMount**.
 2. Add a mount and press **Test** on its card.
 3. Add a rule: pick a folder, choose copy or move, optionally a schedule. The page shows progress and can cancel.
+
+## Videos
+
+All demo clips: [docs/videos.md](docs/videos.md).
 
 ## Documentation
 
@@ -85,6 +67,7 @@ automatically after `limits.stale_after` seconds; every step is safe to repeat.
 - [Serving offloaded public files](docs/serving.md) - nginx, Apache and Caddy setup, the Server tab
 - [My computer (LendSpare)](docs/computers.md) - mounting folders shared from a person's own computer
 - [AI agents (MCP)](docs/mcp.md) - `amount.*` tools on eMCP and the agent skill
+- [Queue and scheduler](docs/queue.md) - workers, `queue.driver`, the cron line
 - [Videos](docs/videos.md) - every demo clip
 
 ## Configuration
