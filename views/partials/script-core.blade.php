@@ -77,7 +77,10 @@
     }
 
     function clear(el) { while (el.firstChild) { el.removeChild(el.firstChild); } return el; }
-    function icon(name) { return h('i', { 'class': 'fa fa-' + name, 'aria-hidden': 'true' }); }
+    var ICONS = {};
+    (CFG.icons || []).forEach(function (n) { ICONS[n] = true; });
+    /** A Tabler mask where the page has its SVG (see Support\Icons), else the Font Awesome class. */
+    function icon(name) { return h('i', { 'class': ICONS[name] ? 'am-i am-i-' + name : 'fa fa-' + name, 'aria-hidden': 'true' }); }
 
     /** A button with an optional icon; `onclick` is called with the button. */
     function btn(label, o) {

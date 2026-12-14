@@ -85,6 +85,14 @@
         border: 1px dashed var(--am-border); border-radius: 8px; background: var(--am-panel);
     }
     .am-empty i { font-size: 2rem; display: block; margin-bottom: 0.5rem; opacity: 0.6; }
+    .am-empty .am-i { margin: 0 auto 0.5rem; }
+
+    /* Tabler icons as masks over the text colour (Support\Icons fills --am-i per icon). */
+    .am-i {
+        display: inline-block; width: 1.15em; height: 1.15em; vertical-align: -0.2em; flex: 0 0 auto;
+        background-color: currentColor;
+        -webkit-mask: var(--am-i) center / contain no-repeat; mask: var(--am-i) center / contain no-repeat;
+    }
     .am-empty p { margin: 0.2rem 0 0.8rem; }
 
     /* Cards */
@@ -262,8 +270,8 @@
 
     .am-probe { list-style: none; margin: 0.5rem 0 0; padding: 0; display: flex; flex-direction: column; gap: 0.4rem; }
     .am-probe li { display: flex; gap: 0.6rem; align-items: flex-start; }
-    .am-probe i.fa-check-circle { color: var(--am-ok); }
-    .am-probe i.fa-times-circle { color: var(--am-danger); }
+    .am-probe i.fa-check-circle, .am-probe .am-i-check-circle { color: var(--am-ok); }
+    .am-probe i.fa-times-circle, .am-probe .am-i-times-circle { color: var(--am-danger); }
 
     .am-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 

@@ -7,7 +7,8 @@
     strings) arrives as one JSON island. The page data itself comes from
     GET /bootstrap, or from `$boot` when the controller already has it.
 
-    Expected view data: $baseUrl, $csrfToken, $iconsUrl, optional $boot (array).
+    Expected view data: $baseUrl, $csrfToken, $iconsUrl (null without Font Awesome),
+    optional $boot (array), optional $icons (Support\Icons).
 --}}
 @php
     // `$translator` is only passed by tests; the CMS container supplies it otherwise.
@@ -34,6 +35,8 @@
             $s3Presets[$key] = ['endpoint' => $preset[1], 'region' => $preset[2], 'path_style' => $preset[3]];
         }
     }
+
+    $icons = $icons ?? new \Elcreator\aMount\Support\Icons();
 @endphp
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', $translator->getLocale()) }}">
@@ -41,8 +44,11 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{{ __('aMount::global.ui_title') }}</title>
-    <link rel="stylesheet" href="{{ $iconsUrl }}">
+    @if (!empty($iconsUrl))
+        <link rel="stylesheet" href="{{ $iconsUrl }}">
+    @endif
     @include('aMount::partials.styles')
+    <style>{!! $icons->css() !!}</style>
 </head>
 <body>
 <div class="am-shell" id="am-shell">
@@ -62,16 +68,16 @@
 
     <div class="am-tabs" role="tablist" aria-label="{{ __('aMount::global.ui_title') }}" id="am-tabs">
         <button type="button" class="am-tab" role="tab" id="am-tab-mounts" data-tab="mounts" aria-controls="am-panel-mounts" aria-selected="true">
-            <i class="fa fa-cloud" aria-hidden="true"></i> {{ __('aMount::global.ui_tab_mounts') }}
+            {!! $icons->tag('cloud') !!} {{ __('aMount::global.ui_tab_mounts') }}
         </button>
         <button type="button" class="am-tab" role="tab" id="am-tab-folders" data-tab="folders" aria-controls="am-panel-folders" aria-selected="false" tabindex="-1">
-            <i class="fa fa-folder-open" aria-hidden="true"></i> {{ __('aMount::global.ui_tab_folders') }}
+            {!! $icons->tag('folder-open') !!} {{ __('aMount::global.ui_tab_folders') }}
         </button>
         <button type="button" class="am-tab" role="tab" id="am-tab-files" data-tab="files" aria-controls="am-panel-files" aria-selected="false" tabindex="-1">
-            <i class="fa fa-exchange" aria-hidden="true"></i> {{ __('aMount::global.ui_tab_files') }}<span class="am-count" id="am-active-count" hidden></span>
+            {!! $icons->tag('exchange') !!} {{ __('aMount::global.ui_tab_files') }}<span class="am-count" id="am-active-count" hidden></span>
         </button>
         <button type="button" class="am-tab" role="tab" id="am-tab-server" data-tab="server" aria-controls="am-panel-server" aria-selected="false" tabindex="-1" hidden>
-            <i class="fa fa-server" aria-hidden="true"></i> {{ __('aMount::global.ui_tab_server') }}
+            {!! $icons->tag('server') !!} {{ __('aMount::global.ui_tab_server') }}
         </button>
     </div>
 
@@ -91,6 +97,7 @@
         'csrf' => $csrfToken,
         'boot' => $boot ?? null,
         's3Presets' => $s3Presets,
+        'icons' => $icons->names(),
         'lang' => $dictionary,
     ]);
 </script>

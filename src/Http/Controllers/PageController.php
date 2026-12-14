@@ -10,11 +10,14 @@ use Illuminate\Http\Request;
  *
  * Rendered inside the manager's main frame, so it owns its whole document. It
  * is handed only what cannot be derived in the browser: the route prefix (a
- * hash of the module name, so not guessable), the icon stylesheet and the CSRF
- * token. Everything else is fetched from `/bootstrap`.
+ * hash of the module name, so not guessable), the Font Awesome stylesheet where
+ * the manager still has one, and the CSRF token. Everything else is fetched from
+ * `/bootstrap`.
  */
 class PageController extends Controller
 {
+    public const FONT_AWESOME = 'style/common/font-awesome/css/font-awesome.min.css';
+
     public function index(Request $request): View
     {
         if (!$this->actor()->mayUse()) {
@@ -24,11 +27,20 @@ class PageController extends Controller
         return view('aMount::page', [
             // Every fetch the page makes is relative to this; no script spells out a module path.
             'baseUrl' => rtrim($request->getBaseUrl() . $request->getPathInfo(), '/'),
-            // The page is its own document inside the manager frame and inherits none of the
-            // manager's styles: it borrows the icon font the manager ships.
-            'iconsUrl' => $this->managerAsset('style/common/font-awesome/css/font-awesome.min.css'),
+            // Icons are Tabler masks (Support\Icons); Font Awesome only backs a name without an
+            // SVG, and only where the manager still ships it (3.5; 3.6 dropped it).
+            'iconsUrl' => $this->managerFileExists(self::FONT_AWESOME) ? $this->managerAsset(self::FONT_AWESOME) : null,
             'csrfToken' => $this->csrfToken(),
         ]);
+    }
+
+    private function managerFileExists(string $path): bool
+    {
+        $manager = defined('EVO_MANAGER_PATH')
+            ? (string) EVO_MANAGER_PATH
+            : (defined('EVO_BASE_PATH') ? rtrim((string) EVO_BASE_PATH, '/\\') . '/' . (defined('MGR_DIR') ? trim((string) MGR_DIR, '/') : 'manager') . '/' : '');
+
+        return $manager !== '' && is_file(rtrim($manager, '/\\') . '/media/' . ltrim($path, '/'));
     }
 
     /**

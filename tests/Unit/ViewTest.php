@@ -1,5 +1,6 @@
 <?php
 
+use Elcreator\aMount\Support\Icons;
 use Illuminate\Container\Container;
 use Illuminate\Events\Dispatcher;
 use Illuminate\Filesystem\Filesystem;
@@ -157,6 +158,26 @@ it('produces a script that node accepts', function () {
     @unlink($file);
 
     expect($code)->toBe(0, implode("\n", $output));
+});
+
+it('draws its icons from Tabler and links Font Awesome only where the manager has it', function () {
+    $dir = sys_get_temp_dir() . '/amount-view-icons-' . bin2hex(random_bytes(4));
+    mkdir($dir);
+    file_put_contents($dir . '/cloud.svg', '<svg xmlns="http://www.w3.org/2000/svg"><path d="M1 1"/></svg>');
+
+    try {
+        $html = amountRenderPage(['iconsUrl' => null, 'icons' => new Icons($dir)]);
+
+        expect($html)->not->toContain('font-awesome')
+            ->toContain('.am-i-cloud{--am-i:url("data:image/svg+xml,')
+            ->toContain('<i class="am-i am-i-cloud" aria-hidden="true"></i>')
+            // No SVG for it in this set: the Font Awesome class stays.
+            ->toContain('<i class="fa fa-server" aria-hidden="true"></i>')
+            ->and(amountIslandJson($html)['icons'])->toBe(['cloud']);
+    } finally {
+        unlink($dir . '/cloud.svg');
+        rmdir($dir);
+    }
 });
 
 it('builds no HTML from data in the script', function () {
