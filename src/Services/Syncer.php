@@ -9,6 +9,7 @@ use Elcreator\aMount\Models\Mount;
 use Elcreator\aMount\Models\Rule;
 use Elcreator\aMount\Models\Run;
 use Elcreator\aMount\Support\Config;
+use Elcreator\aMount\Support\Disk;
 use Elcreator\aMount\Support\Paths;
 use Elcreator\aMount\Support\Principal;
 use Elcreator\aMount\Support\ProgressStream;
@@ -650,6 +651,11 @@ final class Syncer
 
         if (!is_file($absolute)) {
             return $this->giveUp($entry, 'The file no longer exists.', $baseBytes + $size);
+        }
+
+        // Not worth retrying: the web server's account has no read permission on it.
+        if (!Disk::readable($absolute)) {
+            return $this->giveUp($entry, 'The web server cannot read this file (no read permission).', $baseBytes + $size);
         }
 
         $size = (int) filesize($absolute);

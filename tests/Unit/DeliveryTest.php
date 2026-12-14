@@ -1,5 +1,6 @@
 <?php
 
+use Elcreator\aMount\Support\Disk;
 use Elcreator\aMount\Facades\aMount;
 use Elcreator\aMount\Models\FileEntry;
 use Elcreator\aMount\Models\Rule;
@@ -199,4 +200,121 @@ it('refuses to fetch into a folder the user cannot see, or something that is not
     expect(amountDeliverError(fn () => Delivery::for(2)->fetch('', 'a.txt', 'assets/other'))->status)->toBeIn([403, 422])
         ->and(amountDeliverError(fn () => Delivery::for(2)->fetch('', 'nope.txt', 'assets/files'))->status)->toBe(404)
         ->and(Rule::query()->count())->toBe(0);
+});
+
+it('refuses to send what the web server cannot read, and to move what it cannot delete', function () {
+    amountUser(2);
+    amountMount(2, [], 'My Drive');
+    amountSite(['assets/files/cat.png' => 'png']);
+
+    Disk::$probe = static fn (string $path, string $mode): bool => $mode !== 'read';
+    $unreadable = amountDeliverError(fn () => Delivery::for(2)->deliver('assets/files/cat.png', 'my drive'));
+
+    Disk::$probe = static fn (string $path, string $mode): bool => $mode !== 'write';
+    $undeletable = amountDeliverError(fn () => Delivery::for(2)->deliver('assets/files/cat.png', 'my drive', null, ['move' => true]));
+    $copied = Delivery::for(2)->deliver('assets/files/cat.png', 'my drive');
+
+    expect($unreadable->error)->toBe('not_readable')
+        ->and($unreadable->status)->toBe(409)
+        ->and($unreadable->getMessage())->toContain('assets/files/cat.png')
+        ->and($undeletable->error)->toBe('not_deletable')
+        ->and($copied)->toHaveKey('run')
+        // A refusal leaves no throw-away rule behind: only the copy's is there.
+        ->and(Rule::query()->where('ephemeral', true)->count())->toBe(1);
+});
+
+it('says nothing about the disk outside what the manager may see', function () {
+    amountUser(2, ['amount', 'file_manager'], [], null, 'assets/files');
+    amountMount(2);
+    amountSite(['assets/other/x.txt' => 'x']);
+    Disk::$probe = static fn (): bool => false;
+
+    expect(amountDeliverError(fn () => Delivery::for(2)->deliver('assets/other/x.txt'))->error)->toBe('path_denied');
+});
+
+it('gives up on a file of a folder the web server cannot read, without retrying it', function () {
+    amountUser(2);
+    amountMount(2, [], 'My Drive');
+    amountSite(['assets/files/box/a.txt' => 'a', 'assets/files/box/b.txt' => 'b']);
+    $result = Delivery::for(2)->deliver('assets/files/box', 'my drive');
+
+    Disk::$probe = static fn (string $path, string $mode): bool => !str_ends_with(str_replace('\\', '/', $path), '/b.txt');
+    amountDrive(Run::query()->where('uuid', $result['run'])->first());
+    $b = FileEntry::query()->where('local_path', 'assets/files/box/b.txt')->first();
+
+    expect(FileEntry::query()->where('local_path', 'assets/files/box/a.txt')->value('status'))->toBe(FileEntry::UPLOADED)
+        ->and($b->status)->toBe(FileEntry::FAILED)
+        ->and($b->error)->toContain('cannot read');
+});
+
+it('sends a folder whose inner folder the manager may not see, leaving that folder out, also on a move', function () {
+    amountUser(2);
+    amountMount(2, [], 'My Drive');
+    amountSite(['assets/files/box/a.txt' => 'a', 'assets/files/box/secret/s.txt' => 's']);
+    amountRestrict('assets/files/box/secret', 9);
+
+    $result = Delivery::for(2)->deliver('assets/files/box', 'my drive', null, ['move' => true]);
+    amountDrive(Run::query()->where('uuid', $result['run'])->first());
+
+    expect(FileEntry::query()->pluck('local_path')->all())->toBe(['assets/files/box/a.txt'])
+        ->and(file_exists(amountSitePath('assets/files/box/a.txt')))->toBeFalse()
+        ->and(file_get_contents(amountSitePath('assets/files/box/secret/s.txt')))->toBe('s');
+});
+
+it('fetches a folder tree, leaving out a subfolder the manager may not see and listing what it left', function () {
+    amountUser(2);
+    $mount = amountMount(2, [], 'My Drive');
+    $remote = amountRemoteRoot($mount);
+    amountEnsureDir($remote . '/tree/secret');
+    amountEnsureDir($remote . '/tree/new');
+    file_put_contents($remote . '/tree/a.txt', 'a');
+    file_put_contents($remote . '/tree/secret/s.txt', 'remote s');
+    file_put_contents($remote . '/tree/new/n.txt', 'n');
+    amountSite(['assets/files/box/secret/s.txt' => 'local s']);
+    amountRestrict('assets/files/box/secret', 9);
+
+    $result = Delivery::for(2)->fetch('my drive', 'tree', 'assets/files/box', ['recursive' => true]);
+    amountDrive(Run::query()->where('uuid', $result['run'])->first());
+
+    expect($result['files'])->toBe(2)
+        ->and($result['skipped_total'])->toBe(1)
+        ->and($result['skipped'][0]['path'])->toBe('assets/files/box/secret/s.txt')
+        ->and($result['skipped'][0]['reason'])->toContain('assets/files/box/secret')
+        ->and(file_get_contents(amountSitePath('assets/files/box/a.txt')))->toBe('a')
+        // A subfolder that does not exist yet is not taken for a closed one.
+        ->and(file_get_contents(amountSitePath('assets/files/box/new/n.txt')))->toBe('n')
+        ->and(file_get_contents(amountSitePath('assets/files/box/secret/s.txt')))->toBe('local s');
+});
+
+it('leaves out a closed subfolder that does not exist here yet', function () {
+    amountUser(2);
+    $mount = amountMount(2, [], 'My Drive');
+    amountEnsureDir(amountRemoteRoot($mount) . '/tree/secret');
+    file_put_contents(amountRemoteRoot($mount) . '/tree/a.txt', 'a');
+    file_put_contents(amountRemoteRoot($mount) . '/tree/secret/s.txt', 's');
+    amountEnsureDir(amountSitePath('assets/files/box'));
+    amountRestrict('assets/files/box/secret', 9);
+
+    $result = Delivery::for(2)->fetch('my drive', 'tree', 'assets/files/box', ['recursive' => true]);
+    amountDrive(Run::query()->where('uuid', $result['run'])->first());
+
+    expect($result['skipped_total'])->toBe(1)
+        ->and(file_exists(amountSitePath('assets/files/box/a.txt')))->toBeTrue()
+        ->and(is_dir(amountSitePath('assets/files/box/secret')))->toBeFalse();
+});
+
+it('refuses a fetch whose every file goes into a closed subfolder, leaving nothing behind', function () {
+    amountUser(2);
+    $mount = amountMount(2, [], 'My Drive');
+    amountEnsureDir(amountRemoteRoot($mount) . '/tree/secret');
+    file_put_contents(amountRemoteRoot($mount) . '/tree/secret/s.txt', 's');
+    amountRestrict('assets/files/box/secret', 9);
+
+    $refused = amountDeliverError(fn () => Delivery::for(2)->fetch('my drive', 'tree', 'assets/files/box', ['recursive' => true]));
+
+    expect($refused->error)->toBe('path_denied')
+        ->and($refused->status)->toBe(403)
+        ->and(FileEntry::query()->count())->toBe(0)
+        ->and(Rule::query()->count())->toBe(0)
+        ->and(is_dir(amountSitePath('assets/files/box')))->toBeFalse();
 });

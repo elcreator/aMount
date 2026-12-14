@@ -6,6 +6,7 @@ use Elcreator\aMount\Models\FileEntry;
 use Elcreator\aMount\Models\Mount;
 use Elcreator\aMount\Models\Rule;
 use Elcreator\aMount\Models\Run;
+use Elcreator\aMount\Support\Disk;
 use Elcreator\aMount\Support\Paths;
 use RuntimeException;
 use Throwable;
@@ -25,6 +26,9 @@ use Throwable;
  */
 final class Delivery
 {
+    /** How many files left out of a recursive fetch the result lists by name (all are counted). */
+    public const SKIPPED_LISTED = 50;
+
     /** The most runs or rules one listing returns: an agent's context is not a database dump. */
     public const LIST_LIMIT = 50;
 
@@ -121,6 +125,22 @@ final class Delivery
             }
 
             throw $e;
+        }
+
+        // The manager may (the rule checked that); the web server must be able to read it, and to
+        // delete it after a move. Asked only now, so nothing about the disk shows outside their scope.
+        $absolute = Paths::absolute($path);
+        $problem = !Disk::readable($absolute) ? 'not_readable'
+            : ($move && !Disk::writable(is_dir($absolute) ? $absolute : dirname($absolute)) ? 'not_deletable' : null);
+
+        if ($problem !== null) {
+            $this->discard($rule);
+
+            $text = $problem === 'not_readable'
+                ? AmountException::text('aMount::global.error_not_readable', ['path' => $path])
+                : AmountException::text('aMount::global.error_not_deletable', ['path' => $path]);
+
+            throw new AmountException($problem, $text, 409);
         }
 
         try {
@@ -402,6 +422,8 @@ final class Delivery
             throw AmountException::notFound(AmountException::text('aMount::global.what_remote_file'));
         }
 
+        [$found, $skipped] = $recursive ? $this->leaveOutHidden($found, $to) : [$found, []];
+
         // Files from a computer always fill a site folder only up to its quota. Checked for the
         // whole batch before anything moves, so a fetch that cannot fit says so at once.
         $quota = $mount->driver === 'ai-computer' ? \Elcreator\aMount\Drivers\ComputerDriver::siteQuota($mount->credentials()) : null;
@@ -485,7 +507,56 @@ final class Delivery
             throw new AmountException('fetch_failed', Mounts::redact($e->getMessage(), $mount), 502);
         }
 
-        return ['run' => $run->uuid, 'mount' => $mount->uuid, 'files' => count($ids), 'to' => $to];
+        return ['run' => $run->uuid, 'mount' => $mount->uuid, 'files' => count($ids), 'to' => $to,
+            'skipped' => array_slice($skipped, 0, self::SKIPPED_LISTED), 'skipped_total' => count($skipped)];
+    }
+
+    /**
+     * A recursive fetch leaves out the files whose subfolder here the manager may not see or add
+     * files to, as an upload leaves such a folder out, and brings the rest. Each subfolder is
+     * asked once; the reason given does not say why a folder is closed. Files going straight into
+     * `to` are not filtered: the download run refuses those up front, as for a single file.
+     *
+     * @param array<int, array{key: string, rel: string}> $found
+     * @return array{0: array<int, array{key: string, rel: string}>, 1: array<int, array{path: string, reason: string}>}
+     * @throws AmountException when nothing is left
+     */
+    private function leaveOutHidden(array $found, string $to): array
+    {
+        $scope = $this->actor->scope();
+        $closed = [];
+        $kept = [];
+        $skipped = [];
+
+        foreach ($found as $file) {
+            $sub = dirname($file['rel']);
+            $local = Paths::remote($to, $file['rel']);
+
+            if ($sub !== '.' && $sub !== '') {
+                $folder = Paths::remote($to, $sub);
+
+                if (!isset($closed[$folder])) {
+                    $absolute = Paths::absolute($folder);
+                    $probe = Transfer::existingParent($absolute);
+                    // denyFile() takes a path that may not exist yet; the nearest existing folder answers the rest.
+                    $closed[$folder] = $scope->denyFile($absolute) !== null
+                        || $scope->denyDirectory($probe) !== null || !$scope->canCreateIn($probe);
+                }
+
+                if ($closed[$folder]) {
+                    $skipped[] = ['path' => $local, 'reason' => AmountException::text('aMount::global.error_fetch_left_out', ['folder' => $folder])];
+                    continue;
+                }
+            }
+
+            $kept[] = $file;
+        }
+
+        if ($kept === []) {
+            throw new AmountException('path_denied', $skipped[0]['reason'], 403);
+        }
+
+        return [$kept, $skipped];
     }
 
     /**
@@ -517,7 +588,7 @@ final class Delivery
             throw $deny($reason);
         }
 
-        if (!$scope->canCreateIn($parent) || !is_writable($parent)) {
+        if (!$scope->canCreateIn($parent) || !Disk::writable($parent)) {
             throw new AmountException('modify_denied', AmountException::text('aMount::global.error_folder_create', ['folder' => $to]), 403);
         }
 

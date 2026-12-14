@@ -188,6 +188,7 @@ function amountReset(): void
 
     AmountTestCore::reset();
     Drivers::reset();
+    \Elcreator\aMount\Support\Disk::$probe = null;
     amountFakeResolver();
 
     amountRemoveTree(AMOUNT_TEST_ROOT . '/assets');

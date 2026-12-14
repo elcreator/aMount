@@ -7,6 +7,7 @@ use Elcreator\aMount\Models\FileEntry;
 use Elcreator\aMount\Models\Mount;
 use Elcreator\aMount\Models\Rule;
 use Elcreator\aMount\Models\Run;
+use Elcreator\aMount\Support\Disk;
 use Elcreator\aMount\Support\Paths;
 use Elcreator\aMount\Support\Principal;
 use Elcreator\aMount\Support\ProgressStream;
@@ -23,12 +24,13 @@ use Throwable;
  * all of them live in {@see destination()} and {@see download()}, which are
  * plain functions of their arguments and can be tested without a queue:
  *
- *  - the destination must be somewhere the asking user can see AND add files to;
+ *  - the destination must be somewhere the asking user can see AND add files to,
+ *    and that the web server itself can write to;
  *  - an executable or server-configuration file name is refused unless that user
  *    may edit code — a stored `shell.php` must not become a way around the
  *    code permissions;
  *  - an existing file is never replaced unless asked, and then only if the user
- *    could modify it anyway;
+ *    could modify it anyway and the web server can write it;
  *  - the bytes go to `<name>.amount-part`, their size is verified, and only then
  *    is the name taken, so a crash never leaves a half-file under the real name;
  *  - the file's mtime is set to the recorded one, so the next scan sees the
@@ -119,6 +121,16 @@ final class Transfer
     // Pure rules
     // ------------------------------------------------------------------
 
+    /** An existing file about to be replaced: the web server must be able to write it (a read-only file on Windows is not). */
+    private static function replaceable(string $target, string $name, string $folder): string
+    {
+        if (!Disk::writable($target)) {
+            throw new RuntimeException('"' . $name . '" in "' . $folder . '" cannot be replaced: the web server has no write permission on that file.');
+        }
+
+        return $target;
+    }
+
     /** Whether a file name could run as code or reconfigure the server. */
     public static function isExecutableName(string $name): bool
     {
@@ -203,6 +215,11 @@ final class Transfer
             throw new RuntimeException('You may not add files to "' . $folder . '".');
         }
 
+        // The manager may, but the web server's account must be able to as well.
+        if (!Disk::writable($probe)) {
+            throw new RuntimeException('The site cannot write into "' . $folder . '": the web server has no write permission there.');
+        }
+
         if (is_link($target) || is_dir($target)) {
             throw new RuntimeException('"' . $name . '" cannot be written: a link or folder is in the way.');
         }
@@ -229,14 +246,14 @@ final class Transfer
                 throw new RuntimeException('"' . $name . '" already exists in "' . $folder . '" and you may not replace it.');
             }
 
-            return $target;
+            return static::replaceable($target, $name, $folder);
         }
 
         if (!$overwrite || !$scope->canModify($target)) {
             throw new RuntimeException('"' . $name . '" already exists in "' . $folder . '"' . ($overwrite ? ' and you may not replace it.' : '.'));
         }
 
-        return $target;
+        return static::replaceable($target, $name, $folder);
     }
 
     /** The nearest folder that exists, the given one included. */

@@ -1,5 +1,6 @@
 <?php
 
+use Elcreator\aMount\Support\Disk;
 use Elcreator\aMount\Models\FileEntry;
 use Elcreator\aMount\Models\Rule;
 use Elcreator\aMount\Models\Run;
@@ -217,4 +218,90 @@ it('computes destinations without touching the disk', function () {
 
     expect(Transfer::destination($scope, $entry, 'assets/files/new', false))->toBe(Paths::absolute('assets/files/new/backup.sql'))
         ->and(is_dir(amountSitePath('assets/files/new')))->toBeFalse();
+});
+
+/** The web server may not write these site paths (folders or files); everything else it may. */
+function amountNoWrite(string ...$relatives): void
+{
+    $denied = array_map(static fn (string $r) => rtrim(str_replace('\\', '/', Paths::absolute($r)), '/'), $relatives);
+    Disk::$probe = static fn (string $path, string $mode): bool => $mode !== 'write'
+        || !in_array(rtrim(str_replace('\\', '/', $path), '/'), $denied, true);
+}
+
+it('refuses a destination the web server cannot write, up front and again in the worker', function () {
+    [$user, , $rule] = amountStored(['assets/files/backup.sql' => 'DUMP'], 7);
+    unlink(amountSitePath('assets/files/backup.sql'));
+    $id = amountEntry($rule, 'assets/files/backup.sql')->id;
+
+    amountNoWrite('assets/files');
+    expect(fn () => (new Runs())->recall([$id], $user, []))->toThrow(RuntimeException::class, 'cannot write into "assets/files"');
+
+    Disk::$probe = null;
+    $run = (new Runs())->recall([$id], $user, []);
+    amountNoWrite('assets/files');
+    amountDrive($run);
+
+    expect($run->refresh()->status)->toBe(Run::FAILED)->and(file_exists(amountSitePath('assets/files/backup.sql')))->toBeFalse();
+});
+
+it('asks the nearest existing folder when the destination is still to be created', function () {
+    [$user, , $rule] = amountStored(['assets/files/backup.sql' => 'DUMP'], 7);
+    $id = amountEntry($rule, 'assets/files/backup.sql')->id;
+    amountNoWrite('assets/files');
+
+    expect(fn () => (new Runs())->recall([$id], $user, ['to' => 'assets/files/new/deeper']))->toThrow(RuntimeException::class, 'cannot write into')
+        ->and(is_dir(amountSitePath('assets/files/new')))->toBeFalse();
+});
+
+it('replaces a file only when the web server can write that file, not just its folder', function () {
+    [$user, , $rule] = amountStored(['assets/files/backup.sql' => 'DUMP-CONTENT'], 7);
+    $id = amountEntry($rule, 'assets/files/backup.sql')->id;
+    file_put_contents(amountSitePath('assets/files/backup.sql'), 'LOCAL-EDIT');
+
+    amountNoWrite('assets/files/backup.sql');
+    expect(fn () => (new Runs())->recall([$id], $user, ['overwrite' => true]))->toThrow(RuntimeException::class, 'cannot be replaced');
+
+    Disk::$probe = null;
+    $run = (new Runs())->recall([$id], $user, ['overwrite' => true]);
+    amountNoWrite('assets/files/backup.sql');
+    amountDrive($run);
+
+    expect($run->refresh()->status)->toBe(Run::FAILED)
+        ->and(file_get_contents(amountSitePath('assets/files/backup.sql')))->toBe('LOCAL-EDIT');
+
+    Disk::$probe = null;
+    expect(amountRecall($id, $user, ['overwrite' => true])->status)->toBe(Run::DONE)
+        ->and(file_get_contents(amountSitePath('assets/files/backup.sql')))->toBe('DUMP-CONTENT');
+});
+
+it('asks the same before a newer stored file replaces an older one here', function () {
+    [$user, , $rule] = amountStored(['assets/files/backup.sql' => 'DUMP-CONTENT'], 7);
+    $id = amountEntry($rule, 'assets/files/backup.sql')->id;
+    file_put_contents(amountSitePath('assets/files/backup.sql'), 'OLD');
+    touch(amountSitePath('assets/files/backup.sql'), time() - 3600);
+
+    amountNoWrite('assets/files/backup.sql');
+    amountRecall($id, $user, ['on_conflict' => 'newer']);
+
+    expect(file_get_contents(amountSitePath('assets/files/backup.sql')))->toBe('OLD');
+});
+
+it('downloads back a folder whose inner folder the manager may not see, which stays untouched', function () {
+    amountUser(7, ['amount', 'file_manager']);
+    $mount = amountMount();
+    amountSite(['assets/files/a.txt' => 'A', 'assets/files/secret/s.txt' => 'S']);
+    amountRestrict('assets/files/secret', 9);
+    $rule = amountRule($mount, 7, 'assets/files');
+    amountSync($rule);
+
+    $ids = FileEntry::query()->pluck('id')->all();
+    unlink(amountSitePath('assets/files/a.txt'));
+    // Not writable for the web server either: the restricted folder is never asked about.
+    amountNoWrite('assets/files/secret');
+    $run = amountRecall($ids[0], 7, []);
+
+    expect(FileEntry::query()->pluck('local_path')->all())->toBe(['assets/files/a.txt'])
+        ->and($run->status)->toBe(Run::DONE)
+        ->and(file_get_contents(amountSitePath('assets/files/a.txt')))->toBe('A')
+        ->and(file_get_contents(amountSitePath('assets/files/secret/s.txt')))->toBe('S');
 });

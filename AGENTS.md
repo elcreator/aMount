@@ -40,6 +40,9 @@ ci/ .github/                 builds a full CMS with the plugin inside (Docker), 
 - **Permission boundary = `Support\Scope`**, built from `Support\Principal::forUser($id)` which reads the DB, never
   `$_SESSION` (the worker has none). The UI folder picker, `/local/check`, rule validation and the per-file check in the
   worker all use it. Never add a second implementation of "may this user see this path".
+- **What PHP itself may do on disk is `Support\Disk`** (`readable()`/`writable()`), apart from what the manager may
+  (`Scope`). Transfers ask it up front (`Transfer::destination()`, `Delivery::deliver()`) and per file in the worker,
+  always after the `Scope` check. Tests run as root, where every chmod passes: fake it with `Disk::$probe`.
 - **`/local/check` must not reveal existence outside the manager's root**: it runs `denyFile()` (no filesystem probing)
   first, and only then asks whether the path exists.
 - **A stranger's personal mount is "not found", never "forbidden"** (and not even an administrator opens it);
