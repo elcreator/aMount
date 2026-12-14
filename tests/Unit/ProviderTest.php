@@ -136,14 +136,48 @@ it('schedules amount:tick every minute, once', function () {
         ->and($events[0]->expression)->toBe('* * * * *');
 });
 
-it('uses a Font Awesome icon the manager ships', function () {
-    $css = dirname(__DIR__, 3) . '/evolution/manager/media/style/common/font-awesome/css/font-awesome.min.css';
+it('picks the menu icon the installed Tabler set has, else Font Awesome', function (array $svgs, string $icon) {
+    $dir = sys_get_temp_dir() . '/amount-tabler-' . bin2hex(random_bytes(4));
+    mkdir($dir);
+    foreach ($svgs as $svg) {
+        file_put_contents($dir . '/' . $svg . '.svg', '<svg/>');
+    }
+    $provider = new class(new Illuminate\Container\Container(), $dir) extends aMountServiceProvider {
+        public function __construct($app, private string $dir)
+        {
+            parent::__construct($app);
+        }
 
-    if (!is_file($css)) {
-        $this->markTestSkipped('The CMS checkout is not next to this package.');
+        public function icon(): string
+        {
+            return $this->moduleIcon();
+        }
+
+        protected function tablerSvgDir(): ?string
+        {
+            return $this->dir;
+        }
+    };
+
+    try {
+        expect($provider->icon())->toBe($icon);
+    } finally {
+        array_map('unlink', glob($dir . '/*.svg') ?: []);
+        rmdir($dir);
+    }
+})->with([
+    'current Tabler set' => [['cloud-network', 'cloud'], 'tabler-cloud-network'],
+    'older Tabler set' => [['cloud'], 'tabler-cloud'],
+    'no Tabler SVG' => [[], 'fa fa-cloud-upload-alt'],
+]);
+
+it('prefers a Tabler icon the installed set has', function () {
+    $package = 'secondnetwork/blade-tabler-icons';
+    if (!class_exists(Composer\InstalledVersions::class) || !Composer\InstalledVersions::isInstalled($package)) {
+        $this->markTestSkipped('blade-tabler-icons is not installed.');
     }
 
-    $class = substr(aMountServiceProvider::MODULE_ICON, strlen('fa '));
+    $svg = Composer\InstalledVersions::getInstallPath($package) . '/resources/svg/' . substr(aMountServiceProvider::MODULE_ICONS[0], 7) . '.svg';
 
-    expect(file_get_contents($css))->toContain('.' . $class);
+    expect(is_file($svg))->toBeTrue();
 });
