@@ -368,8 +368,9 @@ it('writes one escaped entry per run to the event log, with each file and its re
 
     expect($run->status)->toBe(Run::DONE)
         ->and($status['not_written_total'])->toBe(2)
-        ->and($status['not_written'][0])->toBe(['path' => 'assets/files/cloud/bad1.txt', 'reason' => 'the store said <b>no</b>', 'kept' => false])
-        ->and($run->message)->toContain('"bad1.txt": the store said')
+        // The order is the store's own: a local folder is read as its file system keeps it.
+        ->and($status['not_written'])->toContain(['path' => 'assets/files/cloud/bad1.txt', 'reason' => 'the store said <b>no</b>', 'kept' => false])
+        ->and($run->message)->toMatch('~bad[12]\.txt": the store said~')
         ->and($this->log)->toHaveCount(1)
         ->and($this->log[0][0])->toBe(EventLog::WARNING)
         ->and($this->log[0][1])->toContain('assets/files/cloud/bad1.txt: the store said &lt;b&gt;no&lt;/b&gt;')
