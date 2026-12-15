@@ -43,9 +43,11 @@ function amountListed(FilesystemAdapter $adapter, string $path, bool $deep = tru
 // --- OneDrive -----------------------------------------------------------------------------
 
 /** Microsoft Graph with these items, parent paths percent-encoded as Graph documents them. */
-function amountOneDrive(array $tree, ?string $refused = null, int $download = 200): OneDriveFiles
+function amountOneDrive(array $tree, ?string $refused = null, int $download = 200, array $options = [], array &$asked = []): OneDriveFiles
 {
-    $answer = function (RequestInterface $request) use ($tree, $refused, $download) {
+    $root = empty($options['app_folder']) ? '/me/drive/root' : '/me/drive/special/approot';
+    $answer = function (RequestInterface $request) use ($tree, $refused, $download, $root, &$asked) {
+        $asked[] = $request->getMethod() . ' ' . $request->getUri()->getPath();
         $json = static fn (int $status, array $body) => Create::promiseFor(new Response($status, ['Content-Type' => 'application/json'], json_encode($body)));
         $path = rawurldecode($request->getUri()->getPath());
 
@@ -65,7 +67,14 @@ function amountOneDrive(array $tree, ?string $refused = null, int $download = 20
                 : ['file' => ['mimeType' => 'text/plain'], '@microsoft.graph.downloadUrl' => 'https://files.test/' . implode('/', array_map('rawurlencode', explode('/', $p))) . '?tempauth=secret']);
         };
 
-        preg_match('~/me/drive/root(?::/(.*?))?(:?/children)?$~', $path, $m);
+        if (str_ends_with($path, '/createUploadSession')) {
+            return $json(200, ['uploadUrl' => 'https://files.test/up']);
+        }
+
+        if (!preg_match('~' . $root . '(?::/(.*?))?(:?/children)?$~', $path, $m)) {
+            return $json(403, ['error' => ['code' => 'accessDenied', 'message' => 'Outside the folder']]);
+        }
+
         $at = $m[1] ?? '';
         $children = !empty($m[2]);
 
@@ -122,7 +131,7 @@ function amountOneDrive(array $tree, ?string $refused = null, int $download = 20
         }
     };
 
-    return new OneDriveFiles($graph, 'drive', ['directory_type' => 'me', 'http' => $http]);
+    return new OneDriveFiles($graph, 'drive', $options + ['directory_type' => 'me', 'http' => $http]);
 }
 
 const AMOUNT_ONEDRIVE = ['Site' => null, 'Site/a.txt' => 'AAA', 'Site/My Photos #1' => null, 'Site/My Photos #1/100% б.txt' => 'BBBB', 'Site/My Photos #1/2025' => null, 'Site/Empty' => null];
@@ -156,6 +165,19 @@ it('does not repeat the download address, a key by itself, when OneDrive fails',
     }
 })->with([[503, '503'], [0, 'connection']]);
 
+it('keeps to the app\'s own folder in OneDrive: listing, reading and uploading', function () {
+    amountAdapter(Justus\FlysystemOneDrive\OneDriveAdapter::class, 'justus/flysystem-onedrive');
+    $asked = [];
+    $drive = amountOneDrive(['Site' => null, 'Site/My Photos' => null, 'Site/My Photos/a b.txt' => 'AAA', 'Site/Empty' => null], null, 200, ['app_folder' => true], $asked);
+
+    expect(amountListed($drive, ''))->toBe(['Site/', 'Site/Empty/', 'Site/My Photos/', 'Site/My Photos/a b.txt'])
+        ->and(stream_get_contents($drive->readStream('Site/My Photos/a b.txt')))->toBe('AAA')
+        ->and($drive->fileExists('Site/nowhere.txt'))->toBeFalse()
+        ->and($drive->createUploadSession('Site/new #1.txt')->getUploadUrl())->toBe('https://files.test/up')
+        ->and(end($asked))->toEndWith('/me/drive/special/approot:/Site/new%20%231.txt:/createUploadSession')
+        ->and(implode(' ', $asked))->not->toContain('/me/drive/root')->not->toContain('/items/root');
+});
+
 it('names files with spaces and signs rightly in an OneDrive upload', function () {
     amountAdapter(Justus\FlysystemOneDrive\OneDriveAdapter::class, 'justus/flysystem-onedrive');
     $drive = amountOneDrive(AMOUNT_ONEDRIVE);
@@ -173,14 +195,30 @@ it('names files with spaces and signs rightly in an OneDrive upload', function (
  */
 function amountGoogleDrive(array $files, ?Closure $refuse = null): GoogleDriveFiles
 {
+    $client = new Google\Client();
+    $client->setAccessToken(['access_token' => 'token', 'expires_in' => 3000, 'created' => time()]);
+    $client->setHttpClient(amountGoogleHttp($files, $refuse));
+
+    return new GoogleDriveFiles(new GoogleDriveService($client));
+}
+
+/** @param string[] $asked every address requested, those inside a batch too */
+function amountGoogleHttp(array $files, ?Closure $refuse = null, array &$asked = []): Client
+{
     $folder = 'application/vnd.google-apps.folder';
-    $file = static function (string $id) use ($files, $folder): array {
+    $file = static function (string $id) use (&$files, $folder): array {
         [$name, $parent, $mime, $bytes] = ($files + ['root' => ['My Drive', '', $folder, null]])[$id] + [3 => null];
         $native = str_starts_with($mime, 'application/vnd.google-apps.');
 
         return ['id' => $id, 'name' => $name, 'mimeType' => $mime, 'parents' => [$parent], 'modifiedTime' => '2025-01-02T03:04:05Z'] + ($native ? [] : ['size' => (string) strlen((string) $bytes)]);
     };
-    $answer = static function (string $uri) use ($files, $file, $refuse): array {
+    $answer = static function (string $uri) use (&$files, $file, $refuse, &$asked): array {
+        $asked[] = $uri;
+
+        if (str_ends_with($uri, '/token')) {
+            return [200, '{"access_token":"token","expires_in":3600,"token_type":"Bearer"}'];
+        }
+
         parse_str((string) parse_url($uri, PHP_URL_QUERY), $query);
         $q = (string) ($query['q'] ?? '');
 
@@ -205,9 +243,19 @@ function amountGoogleDrive(array $files, ?Closure $refuse = null): GoogleDriveFi
         return [200, json_encode(['files' => array_values($hits)])];
     };
 
-    $client = new Google\Client();
-    $client->setAccessToken(['access_token' => 'token', 'expires_in' => 3000, 'created' => time()]);
-    $client->setHttpClient(new Client(['http_errors' => false, 'handler' => HandlerStack::create(static function (RequestInterface $request) use ($answer) {
+    return new Client(['http_errors' => false, 'handler' => HandlerStack::create(static function (RequestInterface $request) use ($answer, &$files, $file) {
+        $body = (string) $request->getBody();
+
+        // A new folder (JSON alone) or file (multipart: JSON, then the bytes in base64).
+        if ($request->getMethod() === 'POST' && preg_match('~/drive/v3/files(\?|$)~', (string) $request->getUri())) {
+            $parts = preg_split('~\r?\n\r?\n~', $body);
+            $meta = json_decode(trim((string) strstr($body, '{', false), "\r\n") === $body ? $body : strtok($parts[1], "\r\n"), true);
+            $id = 'made-' . count($files);
+            $files[$id] = [$meta['name'], $meta['parents'][0] ?? 'root', $meta['mimeType'], base64_decode((string) strtok($parts[2] ?? '', '-'))];
+
+            return Create::promiseFor(new Response(200, ['Content-Type' => 'application/json'], json_encode($file($id) + ['permissions' => [['id' => '1', 'type' => 'user', 'role' => 'owner']]])));
+        }
+
         if (!str_contains((string) $request->getUri(), '/batch')) {
             [$status, $body] = $answer((string) $request->getUri());
 
@@ -224,9 +272,7 @@ function amountGoogleDrive(array $files, ?Closure $refuse = null): GoogleDriveFi
         }
 
         return Create::promiseFor(new Response(200, ['Content-Type' => 'multipart/mixed; boundary=part'], $out . '--part--'));
-    })]));
-
-    return new GoogleDriveFiles(new GoogleDriveService($client));
+    })]);
 }
 
 function amountGoogleTree(): array
@@ -247,6 +293,66 @@ it('lists a Google Drive tree with its empty folders, and tells a missing one', 
     expect(amountListed($drive, 'Site'))->toBe(['Site/Empty/', 'Site/My Photos/', 'Site/My Photos/Form', 'Site/My Photos/Plan', 'Site/My Photos/b.txt', 'Site/a.txt'])
         ->and($drive->fileExists('Site'))->toBeFalse()->and($drive->fileExists('Site/a.txt'))->toBeTrue()
         ->and($drive->fileExists('Site/nowhere.txt'))->toBeFalse();
+});
+
+it('opens only the folder shared with a service account, in a shared drive too', function () {
+    amountAdapter(Masbug\Flysystem\GoogleDriveAdapter::class, 'masbug/flysystem-google-drive-ext');
+    amountReset();
+    openssl_pkey_export(openssl_pkey_new(['private_key_bits' => 2048]), $key);
+    $folder = 'application/vnd.google-apps.folder';
+    $asked = [];
+    // The parent of a shared folder is not shown to the service account, so its path is not known.
+    GoogleDriveDriver::$http = amountGoogleHttp([
+        'shared-folder' => ['Site', 'somebody', $folder], 'a' => ['a.txt', 'shared-folder', 'text/plain', 'AAA'],
+        'photos' => ['My Photos', 'shared-folder', $folder], 'b' => ['b.txt', 'photos', 'text/plain', 'BBBB'], 'empty' => ['Empty', 'shared-folder', $folder],
+        'other-folder' => ['Private', 'root', $folder], 'c' => ['c.txt', 'other-folder', 'text/plain', 'CCC'],
+    ], null, $asked);
+    $config = ['auth' => 'service', 'folder_link' => 'https://drive.google.com/drive/folders/shared-folder?usp=sharing',
+        'service_account_json' => json_encode(['type' => 'service_account', 'client_email' => 'site@p.iam.gserviceaccount.com', 'client_id' => '1', 'private_key' => $key])];
+    $driver = new GoogleDriveDriver();
+
+    try {
+        $found = array_map(static fn ($i) => $i->path() . ($i->isDir() ? '/' : ''), $driver->filesystem($config)->listContents('', true)->toArray());
+        sort($found);
+
+        expect($found)->toBe(['Empty/', 'My Photos/', 'My Photos/b.txt', 'a.txt'])
+            ->and($driver->filesystem($config)->fileExists('My Photos/b.txt'))->toBeTrue()
+            ->and($driver->testsByReading($config))->toBeTrue()
+            ->and($driver->readTestMessage($config))->toContain('"Site"')
+            ->and(fn () => $driver->readTestMessage(['folder_link' => 'never-shared-1'] + $config))->toThrow(RuntimeException::class, 'site@p.iam.gserviceaccount.com')
+            // Without these Google hides what lies in a shared drive.
+            ->and(array_filter($asked, static fn (string $u) => str_contains($u, '/drive/v3/files') && !str_contains($u, 'supportsAllDrives=true')))->toBe([])
+            ->and(array_filter($asked, static fn (string $u) => str_contains($u, 'q=') && !str_contains($u, 'includeItemsFromAllDrives=true')))->toBe([]);
+    } finally {
+        GoogleDriveDriver::$http = null;
+    }
+});
+
+it('sends files to the folder aMount made, with a permission that shows it nothing else', function () {
+    amountAdapter(Masbug\Flysystem\GoogleDriveAdapter::class, 'masbug/flysystem-google-drive-ext');
+    amountReset();
+    $asked = [];
+    // `drive.file`: the drive itself is out of reach, so nothing may ask for it.
+    GoogleDriveDriver::$http = amountGoogleHttp(['own-folder-1' => ['aMount', 'root', 'application/vnd.google-apps.folder']], null, $asked);
+    $config = ['auth' => 'connect', 'folder_id' => 'own-folder-1', 'refresh_token' => 'r', 'granted_for' => 'app'];
+    Elcreator\aMount\Cloud\Apps::saveClient('gdrive', 'app', 'secret');
+    Elcreator\aMount\Drivers\OAuthToken::$http = amountGoogleHttp([]);
+    Illuminate\Container\Container::getInstance()->instance('cache', new Illuminate\Cache\Repository(new Illuminate\Cache\ArrayStore()));
+    Illuminate\Support\Facades\Facade::clearResolvedInstance('cache');
+
+    try {
+        $fs = (new GoogleDriveDriver())->filesystem($config);
+        $fs->write('Backups/2026/db.sql', 'DUMP');
+        $fs = (new GoogleDriveDriver())->filesystem($config);
+
+        expect($fs->fileExists('Backups/2026/db.sql'))->toBeTrue()->and($fs->fileSize('Backups/2026/db.sql'))->toBe(4)
+            ->and(array_map(static fn ($i) => $i->path(), $fs->listContents('', true)->toArray()))->toBe(['Backups', 'Backups/2026', 'Backups/2026/db.sql'])
+            ->and(implode("\n", $asked))->not->toContain('/files/root')->not->toContain("'root'")->not->toContain('%22root%22')->not->toContain('%27root%27');
+    } finally {
+        GoogleDriveDriver::$http = Elcreator\aMount\Drivers\OAuthToken::$http = null;
+        Illuminate\Container\Container::getInstance()->forgetInstance('cache');
+        Illuminate\Support\Facades\Facade::clearResolvedInstance('cache');
+    }
 });
 
 it('fails when Google Drive refuses a part of a listing instead of leaving it out', function () {

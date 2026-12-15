@@ -21,6 +21,7 @@ final class Icons
         'chevron-left' => 'chevron-left',
         'chevron-right' => 'chevron-right',
         'cloud' => 'cloud',
+        'cog' => 'settings',
         'cloud-download' => 'cloud-download',
         'cloud-upload' => 'cloud-upload',
         'download' => 'download',

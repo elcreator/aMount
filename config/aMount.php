@@ -62,6 +62,27 @@ return [
         'url' => env('AMOUNT_LENDSPARE_URL'),
     ],
 
+    /*
+     * What lets managers connect a drive without keys or tokens. Normally an administrator enters it on
+     * the page (Mounts -> Set up drives); what is given here wins. The address to register at Google,
+     * Microsoft and Dropbox is shown there too: https://<site>/amount/connect-return.
+     *   redirect_uri     only when the site is reached at another address than visitors use
+     *   gdrive|onedrive|dropbox   the OAuth app behind the "Connect" button
+     *   google_accounts  service accounts people share a Drive folder with: `json` is the key or the
+     *                    path to its file, `access` is admins (default), user (with `user_id`) or all.
+     *                    With `all` a manager who knows the link of a colleague's folder can mount it.
+     */
+    'apps' => [
+        'redirect_uri' => env('AMOUNT_OAUTH_REDIRECT_URI'),
+        'gdrive' => ['client_id' => env('AMOUNT_GOOGLE_CLIENT_ID'), 'client_secret' => env('AMOUNT_GOOGLE_CLIENT_SECRET')],
+        'onedrive' => ['client_id' => env('AMOUNT_MICROSOFT_CLIENT_ID'), 'client_secret' => env('AMOUNT_MICROSOFT_CLIENT_SECRET'),
+            'tenant' => env('AMOUNT_MICROSOFT_TENANT', 'common')],
+        'dropbox' => ['client_id' => env('AMOUNT_DROPBOX_APP_KEY'), 'client_secret' => env('AMOUNT_DROPBOX_APP_SECRET')],
+        'google_accounts' => [
+            // ['json' => env('AMOUNT_GOOGLE_SERVICE_ACCOUNT'), 'access' => 'admins'],
+        ],
+    ],
+
     'server' => [
         // Where `amount:server --write` puts generated include files. Inside
         // core/, so it is never web-accessible. Null = core/custom/amount.

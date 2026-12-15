@@ -351,6 +351,7 @@
         var panel = clear($('am-panel-mounts'));
         add(panel, h('div', { 'class': 'am-toolbar' }, [
             h('div', { 'class': 'am-grow' }, h('p', { 'class': 'am-help', text: t('ui_mounts_intro') })),
+            S.flags.is_admin ? btn(t('ui_apps_open'), { icon: 'cog', onclick: function () { appsDialog(); } }) : null,
             btn(t('ui_mount_add'), { primary: true, icon: 'plus', onclick: function () { mountDialog(null); } })
         ]));
         if (S.drivers.some(function (d) { return d.id === 'ai-computer' && d.available !== false; })) {
@@ -467,9 +468,10 @@
 
     /**
      * The form: every driver field from its schema, then the options every
-     * mount shares. `existing` is a presented mount when editing.
+     * mount shares. `existing` is a presented mount when editing. `connected` starts a new one with
+     * what was just allowed at the provider.
      */
-    function mountForm(box, driver, existing) {
+    function mountForm(box, driver, existing, connected) {
         clear(box.body);
         clear(box.foot);
 
@@ -546,8 +548,10 @@
         // --- Driver fields, generated from the schema
         var set = h('fieldset', null, h('legend', { text: driver.label }));
         add(box.body, set);
+        var guide = CONNECT_FIELD[driver.id] ? connectGuide(driver, existing, current) : null;
 
         function refreshVisibility() {
+            if (guide) { guide.paint(); }
             var v = current();
             Object.keys(configFields).forEach(function (name) {
                 configFields[name].el.hidden = !showWhen(configFields[name].def, v);
@@ -558,9 +562,13 @@
             var type = def.type || 'text';
             var isSecret = !!def.secret;
             var value;
+            if (type === 'hidden') { return; } // the server's own
             if (isSecret) { value = ''; }
             else if (existing && cfg[def.name] !== undefined) { value = cfg[def.name]; }
             else { value = defaults[def.name] !== undefined ? defaults[def.name] : (def.default !== undefined ? def.default : ''); }
+            if (!existing) { value = connected && def.name === CONNECT_FIELD[driver.id] ? 'connect' : connectDefault(driver.id, def.name, value); }
+            // What was just allowed decides, or the form would ask for it again.
+            if (connected && def.name === 'access') { value = (S.cloud.granted || {})[driver.id] || value; }
             var control;
             var f;
             var label = def.label_text || tr(def.label || def.name);
@@ -616,6 +624,8 @@
             });
             add(set, f.el);
         });
+        // Below the choices it depends on.
+        if (guide) { var above = (fields.access || fields[CONNECT_FIELD[driver.id]]).el; above.parentNode.insertBefore(guide.el, above.nextSibling); }
 
         function applyS3Preset(key) {
             var p = S.s3[key];
@@ -679,7 +689,7 @@
             var v = current();
             var config = {};
             (driver.fields || []).forEach(function (def) {
-                if (!showWhen(def, v)) { return; }
+                if (def.type === 'hidden' || !showWhen(def, v)) { return; }
                 var raw = v[def.name];
                 if (def.secret && (raw === '' || raw === undefined)) { return; }
                 config[def.name] = raw;
@@ -777,12 +787,12 @@
         drawButtons();
     }
 
-    /** `driverId` skips the picker (back from "Connect LendSpare": straight to the computer form). */
-    function mountDialog(existing, driverId) {
+    /** `driverId` skips the picker (back from a consent page: straight to the form), `connected` as in mountForm(). */
+    function mountDialog(existing, driverId, connected) {
         var box = openModal({ title: existing ? t('ui_mount_edit_title', { name: existing.name }) : t('ui_mount_add'), sticky: true });
         var preset = !existing && driverId ? driverById(driverId) : null;
         if (preset && preset.available !== false) {
-            mountForm(box, preset, null);
+            mountForm(box, preset, null, connected);
         } else if (existing) {
             var d = driverById(existing.driver);
             if (!d) { add(box.body, h('p', { 'class': 'am-error-text', text: t('error_driver_unknown') })); return; }

@@ -25,6 +25,13 @@ class GoogleDriveBatch extends Batch
     public function add(\Psr\Http\Message\RequestInterface $request, $key = false)
     {
         $this->added++;
+        $uri = $request->getUri();
+
+        // The adapter leaves this out when it looks items up by id: one in a shared drive is then "not found".
+        if ($this->service->allDrives && !str_contains($uri->getQuery(), 'supportsAllDrives=')) {
+            $request = $request->withUri($uri->withQuery(ltrim($uri->getQuery() . '&supportsAllDrives=true', '&')));
+        }
+
         parent::add($request, $key);
     }
 

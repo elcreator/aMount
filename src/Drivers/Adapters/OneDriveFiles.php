@@ -27,6 +27,12 @@ use Throwable;
  */
 class OneDriveFiles extends OneDriveAdapter
 {
+    /** The app's own folder, made by OneDrive on first use, when the mount may see nothing else. */
+    public function getDriveRootUrl(): string
+    {
+        return empty($this->options['app_folder']) ? parent::getDriveRootUrl() : '/me/drive/special/approot';
+    }
+
     /** Names go into Graph's URLs, so `#`, `?` and `%` in them must be encoded. */
     public function getUrlToPath(string $path): string
     {
@@ -35,8 +41,12 @@ class OneDriveFiles extends OneDriveAdapter
 
     public function createUploadSession($path): UploadSession
     {
+        $item = empty($this->options['app_folder'])
+            ? '/' . $this->options['directory_type'] . '/' . $this->drive . '/items/root:/' . self::encode((string) $path)
+            : $this->getUrlToPath((string) $path);
+
         return $this->graph
-            ->createRequest('POST', '/' . $this->options['directory_type'] . '/' . $this->drive . '/items/root:/' . self::encode((string) $path) . ':/createUploadSession')
+            ->createRequest('POST', $item . ':/createUploadSession')
             ->setReturnType(UploadSession::class)
             ->execute();
     }

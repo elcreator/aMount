@@ -2,6 +2,8 @@
 
 namespace Elcreator\aMount\Services;
 
+use Elcreator\aMount\Cloud\Apps;
+use Elcreator\aMount\Cloud\Grants;
 use Elcreator\aMount\Drivers\Driver;
 use Elcreator\aMount\Drivers\Drivers;
 use Elcreator\aMount\Models\FileEntry;
@@ -12,6 +14,7 @@ use Elcreator\aMount\Support\Config;
 use Elcreator\aMount\Support\Destination;
 use Elcreator\aMount\Support\Paths;
 use Elcreator\aMount\Support\Principal;
+use Elcreator\aMount\Support\Reason;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -197,7 +200,30 @@ final class Mounts
             $mount->grantGroups((array) ($in['groups'] ?? []));
         }
 
+        if ($driver->connects($config)) {
+            Grants::forget($this->actor->userId(), $driver->id()); // now the mount's
+        }
+
         return $mount;
+    }
+
+    /**
+     * Give a saved mount what its manager just allowed with "Connect".
+     *
+     * @param array<string, string> $grant the driver fields it fills
+     * @throws AmountException
+     */
+    public function connect(Mount $mount, array $grant): void
+    {
+        if (!$this->canEdit($mount)) {
+            throw AmountException::forbidden();
+        }
+
+        $mount->setCredentials($grant + Drivers::get($mount->driver)->connectChoice() + $mount->credentials());
+        $mount->options_json = ['configured_by' => $this->actor->userId()] + $mount->options();
+        $mount->status = Mount::STATUS_UNTESTED;
+        $mount->last_error = null;
+        $mount->save();
     }
 
     /**
@@ -316,12 +342,12 @@ final class Mounts
         try {
             $fs = $mount->filesystem();
 
-            if (Drivers::get($mount->driver)->testsByReading()) {
+            if (Drivers::get($mount->driver)->testsByReading($mount->credentials())) {
                 $root = $this->base($mount);
                 $found = $fs->listContents($root, false)->toArray();
 
                 // The top of a computer lists its shared folders.
-                if ($found === [] && $root === '' && trim((string) ($mount->credentials()['share'] ?? '')) === '') {
+                if ($mount->driver === 'ai-computer' && $found === [] && $root === '' && trim((string) ($mount->credentials()['share'] ?? '')) === '') {
                     throw new \RuntimeException(AmountException::text('aMount::global.error_computer_no_shares'));
                 }
 
@@ -338,7 +364,7 @@ final class Mounts
 
             return ['ok' => true, 'message' => AmountException::text('aMount::global.test_ok')];
         } catch (Throwable $e) {
-            return ['ok' => false, 'message' => self::redact($e->getMessage(), $mount)];
+            return ['ok' => false, 'message' => self::redact(Reason::of($e), $mount)];
         }
     }
 
@@ -541,6 +567,8 @@ final class Mounts
             'options' => $options,
             'config' => $config,
             'secrets_set' => $set,
+            // Null when the mount does not use "Connect", false when it has to be pressed (again).
+            'connected' => $driver?->connects($stored) ? $driver->validate($stored + $driver->defaults()) === [] : null,
             'groups' => $mount->isPersonal() ? [] : $mount->grantedGroups(),
             'credentials_unreadable' => $mount->credentialsUnreadable(),
             'usage' => $mount->usage_json,
@@ -633,6 +661,8 @@ final class Mounts
                     $secrets[] = $value;
                 }
             }
+
+            array_push($secrets, ...Apps::secrets($mount->driver));
         } catch (Throwable) {
         }
 
@@ -687,7 +717,7 @@ final class Mounts
 
         foreach ($driver->fields() as $field) {
             $name = $field['name'];
-            $value = $in[$name] ?? null;
+            $value = $field['type'] === 'hidden' ? null : ($in[$name] ?? null);
 
             if (!empty($field['secret']) && ($value === null || trim((string) $value) === '' || $value === self::MASK)) {
                 if (isset($stored[$name]) && $stored[$name] !== '') {
@@ -712,6 +742,7 @@ final class Mounts
             };
         }
 
+        $config = $driver->prepare($config, $this->actor->userId(), $this->actor->principal()->isAdministrator());
         $errors = $driver->validate($config + $driver->defaults());
 
         if ($errors !== []) {

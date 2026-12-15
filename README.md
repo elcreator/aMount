@@ -63,6 +63,7 @@ All demo clips: [docs/videos.md](docs/videos.md).
 ## Documentation
 
 - [Installing drivers from the manager](docs/drivers.md) - the Install button and the upgrade note
+- [Connecting Google Drive, OneDrive and Dropbox](docs/connect-drives.md) - one folder, without keys or tokens
 - [Permissions and security](docs/security.md) - the two permissions and the security model, in plain words
 - [Serving offloaded public files](docs/serving.md) - nginx, Apache and Caddy setup, the Server tab
 - [My computer (LendSpare)](docs/computers.md) - mounting folders shared from a person's own computer
@@ -73,7 +74,7 @@ All demo clips: [docs/videos.md](docs/videos.md).
 ## Configuration
 
 Override any key in `core/custom/config/cms/settings/aMount.php`; defaults are in `config/aMount.php` (`enable`, `queue`,
-`limits`, `serve`, `server`, `mounts`).
+`limits`, `serve`, `apps`, `server`, `mounts`).
 
 ## Development
 

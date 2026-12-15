@@ -3,6 +3,7 @@
 namespace Elcreator\aMount\Services;
 
 use Carbon\Carbon;
+use Elcreator\aMount\Drivers\OAuthToken;
 use Elcreator\aMount\Models\FileEntry;
 use Elcreator\aMount\Models\Mount;
 use Elcreator\aMount\Models\Rule;
@@ -401,6 +402,7 @@ class Runs
     /** Delete finished runs older than `limits.history_days`. */
     public function purge(): int
     {
+        OAuthToken::purge();
         $days = (int) Config::limit('history_days', 60);
 
         if ($days <= 0) {

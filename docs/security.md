@@ -31,6 +31,14 @@ Administrators (role 1) get both. Nobody else gets anything by default: grant `a
 - **Site mounts** are usable by managers with `amount` (optionally only members of chosen user groups). A manager
   without `amount_manage` is confined to `u<their id>/` on a site mount, so one manager's uploads cannot land in or
   overwrite another's.
+- **Cloud drives are opened one folder at a time** unless the whole drive is chosen, with a warning
+  ([Connecting drives](connect-drives.md)). "Connect" asks Google for the files aMount creates and Microsoft for the app's own
+  folder; for Dropbox the app's type decides. The permission belongs to the manager who gave it, is stored encrypted, and is
+  proved by a one-time state and PKCE. A refused or forged answer changes nothing.
+- **A Google service account of the site is shared access.** It reads every folder shared with it, whoever shared it. One open to
+  all managers lets a manager who knows the link to a colleague's folder mount that folder, so accounts start as "administrators
+  only" and can be given to one manager. Who may use an account is asked again on every connection. Only role 1 can add
+  accounts or change that; the person who holds its JSON key can read those folders outside aMount too.
 - **Only an administrator can point a mount at this server or the internal network.** The local folder and ZIP drivers
   read and write wherever PHP can, so they are offered to administrators only. Everyone else may connect a WebDAV URL,
   S3 endpoint, FTP/SFTP host or computer gateway only when it resolves to public addresses; the address that was checked

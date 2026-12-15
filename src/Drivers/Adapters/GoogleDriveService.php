@@ -16,6 +16,9 @@ class GoogleDriveService extends Drive
 {
     public ?Throwable $refused = null;
 
+    /** Whether items of shared drives count in every request. */
+    public bool $allDrives = false;
+
     public function createBatch(): Batch
     {
         return new GoogleDriveBatch($this);

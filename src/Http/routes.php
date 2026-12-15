@@ -2,6 +2,7 @@
 
 use Elcreator\aMount\Http\Controllers\BootstrapController;
 use Elcreator\aMount\Http\Controllers\ComputerController;
+use Elcreator\aMount\Http\Controllers\ConnectController;
 use Elcreator\aMount\Http\Controllers\DriverController;
 use Elcreator\aMount\Http\Controllers\FileController;
 use Elcreator\aMount\Http\Controllers\LocalController;
@@ -70,6 +71,16 @@ Route::get('/computers/connect', [ComputerController::class, 'connect'])->name('
 Route::get('/computers/connect/callback', [ComputerController::class, 'callback'])->name('amount.computers.callback');
 Route::post('/computers/disconnect', [ComputerController::class, 'disconnect'])->name('amount.computers.disconnect');
 Route::post('/computers/{id}/trust', [ComputerController::class, 'trust'])->whereNumber('id')->name('amount.computers.trust');
+
+// "Connect" for Google Drive, OneDrive and Dropbox: GET both ways like the one above, back through
+// Cloud\OAuth::RETURN_PATH. The rest is what an administrator sets up once for it.
+Route::get('/connect/start', [ConnectController::class, 'start'])->name('amount.connect.start');
+Route::get('/connect/callback', [ConnectController::class, 'callback'])->name('amount.connect.callback');
+Route::get('/connect/apps', [ConnectController::class, 'apps'])->name('amount.connect.apps');
+Route::post('/connect/apps/{driver}', [ConnectController::class, 'saveApp'])->name('amount.connect.apps.save');
+Route::post('/connect/robots', [ConnectController::class, 'addRobot'])->name('amount.connect.robots.add');
+Route::post('/connect/robots/{id}', [ConnectController::class, 'allowRobot'])->name('amount.connect.robots.allow');
+Route::post('/connect/robots/{id}/delete', [ConnectController::class, 'removeRobot'])->name('amount.connect.robots.delete');
 
 // Activity.
 Route::get('/runs', [RunController::class, 'index'])->name('amount.runs.index');

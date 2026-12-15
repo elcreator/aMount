@@ -70,7 +70,7 @@ final class ComputerDriver extends Driver
      * A computer refuses hidden names, and deleting is off in its folders unless its person
      * allowed it: a written probe could not pass, or would stay on their disk.
      */
-    public function testsByReading(): bool
+    public function testsByReading(array $config = []): bool
     {
         return true;
     }

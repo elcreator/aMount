@@ -29,6 +29,7 @@ src/Console/                 SyncHandler, DriverInstallHandler (task handlers), 
 src/Workers/SyncWorker       sTask worker (file guarded: only loads when sTask exists)
 src/Listeners/               NotFound (OnPageNotFound), Cleanup (OnManagerDeleteUser)
 src/Drivers/                 one class per Flysystem adapter; Drivers::all()
+src/Cloud/                   Apps, OAuth, Grants: connecting Google Drive, OneDrive and Dropbox without keys
 src/Support/                 Config, Paths, Principal, Scope, Crypt, Lang, ProgressStream
 src/Mcp/                     optional eMCP tools (soft dependency)
 tests/                       Pest, in-memory SQLite built by the package's real migrations
@@ -121,12 +122,23 @@ ci/ .github/                 builds a full CMS with the plugin inside (Docker), 
   (`ConnectedKey`, encrypted in `amount_state`) and sits between a mount's own key and the
   configured one in `KeySource`; `Mount::filesystem()` passes the owner, else `configuredBy()`.
 
+- **Cloud drives without keys (`src/Cloud/`)**: `Apps` holds what an administrator sets up once (OAuth
+  clients, Google service accounts with `access` admins|user|all; configuration wins over the page), `OAuth` is the
+  code flow with PKCE, `Grants` keeps what a manager allowed until the mount is saved. The way back is
+  `/amount/connect-return` (`ConnectReturn`): fixed and without a query, because providers match it exactly; the
+  callback path travels in `state`. A driver with "Connect" uses the trait `ConnectsWithApp`. `hidden` fields
+  (`robot`, `granted_for`, `granted_access`, `folder_id`) are filled by `Driver::prepare()` and ignored in requests.
+  `default` of a field is what an *old* mount without it means (whole drive, own token) - never change it;
+  `fresh` is what a new form starts with. `robotKey()` is asked on every connection, with the owner's id.
+- **Refresh tokens rotate (Microsoft)**: `OAuthToken` keeps the newest in `amount_state` (`Support\Vault`) under a hash of the
+  one the mount was saved with, so it works for config mounts and drafts too. Nothing writes to the mount.
+
 ## HTTP contract (JSON)
 
 `{ok:true, ...}` or `{ok:false, error, message[, errors, candidates]}` with the refusal's HTTP status
 (403 forbidden, 404 not found, 409 ambiguous/refused, 422 invalid with `errors` field => message, 502 store failure).
 `GET /bootstrap` returns `drivers, driver_installs (unfinished installs by driver id, administrators only), mounts, foreign_mounts, rules, presets, runs, queue, server (administrators only, else
-null), flags{may_manage,is_admin,may_install_drivers,use_udperms,serve_enabled}, user_id, groups (administrators only), limits, csrf_token`.
+null), cloud{connect,robot,robot_shared,granted}, flags{may_manage,is_admin,may_install_drivers,use_udperms,serve_enabled}, user_id, groups (administrators only), limits, csrf_token`.
 Runs are presented by `Controller::presentRun()`.
 
 ## Tests
