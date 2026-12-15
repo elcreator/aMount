@@ -2,12 +2,14 @@
 
 namespace Elcreator\aMount\Listeners;
 
+use Elcreator\aMount\Cloud\OAuth;
 use Elcreator\aMount\Computer\Connect;
 
 /**
  * `OnPageNotFound`: GET /amount/lendspare-return?m=...&code=...&state=... - the browser coming back
- * from LendSpare's consent page ({@see Connect::relayUri()}). Front end: no session, no database, no
- * key; it only forwards LendSpare's answer to the manager callback, which proves the state.
+ * from LendSpare's consent page ({@see Connect::relayUri()}) - and GET /amount/connect-return from
+ * Google, Microsoft or Dropbox ({@see OAuth::returnTarget()}). Front end: no session, no database, no
+ * key; it only forwards the answer to the manager callback, which proves the state.
  */
 final class ConnectReturn
 {
@@ -35,10 +37,14 @@ final class ConnectReturn
      */
     public static function page(string $requestUri, array $query): ?array
     {
-        if (!str_ends_with(rtrim((string) parse_url($requestUri, PHP_URL_PATH), '/'), Connect::RELAY_PATH)) {
+        $path = rtrim((string) parse_url($requestUri, PHP_URL_PATH), '/');
+        if (str_ends_with($path, OAuth::RETURN_PATH)) {
+            $target = OAuth::returnTarget($query);
+        } elseif (str_ends_with($path, Connect::RELAY_PATH)) {
+            $target = Connect::relayTarget($query);
+        } else {
             return null;
         }
-        $target = Connect::relayTarget($query);
 
         return $target === null
             ? [400, '<!DOCTYPE html><title>aMount</title><p>Bad request.</p>']

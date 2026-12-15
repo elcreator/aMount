@@ -26,4 +26,71 @@ final class Disk
     {
         return self::$probe !== null ? (bool) (self::$probe)($path, 'write') : is_writable($path);
     }
+
+    /**
+     * Make a folder and the missing ones above it, with the permissions the CMS gives new folders.
+     *
+     * @return string[]|null the folders made, deepest last; null when one could not be (none is left behind)
+     */
+    public static function makeFolder(string $absolute): ?array
+    {
+        $missing = [];
+
+        for ($path = rtrim($absolute, '/'); !is_dir($path) && $path !== dirname($path); $path = dirname($path)) {
+            array_unshift($missing, $path);
+        }
+
+        $made = [];
+
+        foreach ($missing as $path) {
+            if (@mkdir($path, 0775)) {
+                self::folderMode($path);
+                $made[] = $path;
+            } elseif (!is_dir($path)) { // not made by another process meanwhile either
+                self::removeFolders($made);
+
+                return null;
+            }
+        }
+
+        return $made;
+    }
+
+    /** @param string[] $folders as {@see makeFolder()} returned them; only empty ones go */
+    public static function removeFolders(array $folders): void
+    {
+        foreach (array_reverse($folders) as $folder) {
+            @rmdir($folder);
+        }
+    }
+
+    /** The permissions the CMS gives new files (System settings, File manager). */
+    public static function fileMode(string $path): void
+    {
+        if (($mode = self::configured('new_file_permissions', 0600)) !== null) {
+            @chmod($path, $mode);
+        }
+    }
+
+    /**
+     * Set explicitly, because the umask cuts what mkdir() is given. The parent's group
+     * permissions and setgid are kept: the page and the queue worker may be two accounts that
+     * share only a group, and either must be able to add files here later.
+     */
+    private static function folderMode(string $path): void
+    {
+        clearstatcache(true, $path);
+        $mode = self::configured('new_folder_permissions', 0700) ?? 0775;
+
+        @chmod($path, $mode | ((int) @fileperms(dirname($path)) & 0070) | ((int) @fileperms($path) & 02000));
+    }
+
+    /** An octal setting, or null when it is missing or would lock the owner out. */
+    private static function configured(string $setting, int $owner): ?int
+    {
+        $value = trim((string) evo()->getConfig($setting, ''));
+        $mode = preg_match('/^[0-7]{3,4}$/', $value) ? octdec($value) & 0777 : 0;
+
+        return ($mode & $owner) === $owner ? $mode : null;
+    }
 }

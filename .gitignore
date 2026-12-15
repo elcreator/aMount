@@ -5,6 +5,7 @@
 # Maintainer notes stay out of git; only the user docs below are tracked.
 /docs/*
 !/docs/computers.md
+!/docs/connect-drives.md
 !/docs/drivers.md
 !/docs/mcp.md
 !/docs/queue.md

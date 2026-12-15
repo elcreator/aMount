@@ -15,6 +15,7 @@
 
 @include('aMount::partials.script-core')
 @include('aMount::partials.script-mounts')
+@include('aMount::partials.script-connect')
 @include('aMount::partials.script-folders')
 @include('aMount::partials.script-files')
 @include('aMount::partials.script-server')
@@ -31,7 +32,7 @@
             if (!r || r.ok === false) { showPageError(errMsg(r)); return; }
             applyBoot(r);
             route();
-            backFromLendspare();
+            backFromElsewhere();
             // Anything already running (a scheduled run, another manager's) shows up and is followed.
             api('GET', '/runs').then(function (list) {
                 if (list && list.ok !== false) {
@@ -45,19 +46,24 @@
         });
     }
 
-    /**
-     * Back from "Connect LendSpare" (`?lendspare=connected|failed&message=...` on this page's own URL):
-     * say how it went, and after a connection open the computer form, which now lists the computers.
-     */
-    function backFromLendspare() {
+    /** Back from a consent page: the answer is in this page's own URL, which is cleaned at once. */
+    function backFromElsewhere() {
         var q = {};
         String(location.search || '').replace(/^\?/, '').split('&').forEach(function (kv) {
             if (!kv) { return; }
             var p = kv.split('=');
             q[decodeURIComponent(p[0])] = decodeURIComponent((p[1] || '').replace(/\+/g, ' '));
         });
-        if (!q.lendspare) { return; }
+        if (!q.lendspare && !q.connect) { return; }
         if (window.history && history.replaceState) { history.replaceState(null, '', String(location.pathname || '') + String(location.hash || '')); }
+        if (q.connect) { backFromProvider(q); } else { backFromLendspare(q); }
+    }
+
+    /**
+     * Back from "Connect LendSpare" (`?lendspare=connected|failed&message=...`): say how it went, and
+     * after a connection open the computer form, which now lists the computers.
+     */
+    function backFromLendspare(q) {
         var ok = q.lendspare === 'connected';
         var el = clear($('am-page-error'));
         add(el, h('div', { 'class': 'am-alert ' + (ok ? 'am-alert-ok' : 'am-alert-error'), role: ok ? 'status' : 'alert', text: q.message || '' }));

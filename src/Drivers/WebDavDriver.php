@@ -71,6 +71,12 @@ final class WebDavDriver extends Driver
         return ['base_uri' => trim((string) ($config['base_uri'] ?? ''))];
     }
 
+    /** Listed paths keep the path of the base URL (`/remote.php/dav/files/me/...` on Nextcloud). */
+    public function listsWholeTree(): bool
+    {
+        return false;
+    }
+
     protected function adapter(array $config, array $options): FilesystemAdapter
     {
         return new WebDAVAdapter(self::client($config, $options['_pinned'] ?? null), self::prefix($config));

@@ -2,6 +2,7 @@
 
 namespace Elcreator\aMount\Drivers;
 
+use AzureOss\Storage\Blob\BlobContainerClient;
 use AzureOss\Storage\Blob\BlobServiceClient;
 use AzureOss\Storage\BlobFlysystem\AzureBlobStorageAdapter;
 use League\Flysystem\FilesystemAdapter;
@@ -46,14 +47,27 @@ final class AzureDriver extends Driver
         ];
     }
 
+    /** Accounts with a hierarchical namespace, and some tools, keep a folder as an empty blob marked `hdi_isfolder`. */
+    public function isFolderMarker(array $config, string $path): bool
+    {
+        $prefix = self::prefix($config);
+        $blob = self::container($config)->getBlobClient(($prefix === '' ? '' : $prefix . '/') . $path)->getProperties();
+
+        return $blob->contentLength === 0
+            && strtolower((string) (array_change_key_case($blob->metadata ?? [])['hdi_isfolder'] ?? '')) === 'true';
+    }
+
+    private static function container(array $config): BlobContainerClient
+    {
+        return BlobServiceClient::fromConnectionString(trim((string) $config['connection_string']))
+            ->getContainerClient(trim((string) $config['container']));
+    }
+
     protected function adapter(array $config, array $options): FilesystemAdapter
     {
-        $container = BlobServiceClient::fromConnectionString(trim((string) $config['connection_string']))
-            ->getContainerClient(trim((string) $config['container']));
-
         // Azure has no per-blob ACL: visibility calls are ignored rather than thrown.
         return new AzureBlobStorageAdapter(
-            $container,
+            self::container($config),
             self::prefix($config),
             null,
             AzureBlobStorageAdapter::ON_VISIBILITY_IGNORE

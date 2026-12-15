@@ -2,12 +2,17 @@
 
 namespace Elcreator\aMount\Services;
 
+use Elcreator\aMount\Drivers\Drivers;
 use Elcreator\aMount\Models\FileEntry;
 use Elcreator\aMount\Models\Mount;
 use Elcreator\aMount\Models\Rule;
 use Elcreator\aMount\Models\Run;
 use Elcreator\aMount\Support\Disk;
+use Elcreator\aMount\Support\DiskException;
+use Elcreator\aMount\Support\EventLog;
 use Elcreator\aMount\Support\Paths;
+use Elcreator\aMount\Support\Reason;
+use League\Flysystem\Filesystem;
 use RuntimeException;
 use Throwable;
 
@@ -362,22 +367,44 @@ final class Delivery
     }
 
     /**
-     * Download a file (or the files directly inside a folder) from a mount back
-     * into a site folder, in the background. Works for objects aMount never
-     * uploaded too: they are registered on the fly, then restored through the
-     * ordinary download run with all its checks (visible folder, no executables,
-     * no overwrite unless asked).
+     * Download a file or a folder from a mount into a site folder, in the background. With
+     * `recursive` the site folder ends up with the same tree, empty folders included; otherwise only
+     * the files directly inside are fetched. Works for objects aMount never uploaded too: they are
+     * registered on the fly, then restored through the ordinary download run with all its checks
+     * (visible folder, no executables, no overwrite unless asked).
      *
-     * @param array{overwrite?:bool, delete_remote?:bool, origin?:string, allow_code?:bool} $options
-     * @return array{run:string, mount:string, files:int, to:string}
+     * Asking again fetches what is new: pass `on_conflict` => `skip` or `newer`, or the call is
+     * refused at the first file that is here already. A failure is also written to the CMS event log.
+     *
+     * @param array{recursive?:bool, on_conflict?:string, overwrite?:bool, delete_remote?:bool, origin?:string, allow_code?:bool} $options
+     * @return array{run:string, mount:string, files:int, folders:int, to:string, skipped:array<int, array{path:string, reason:string}>, skipped_total:int}
      * @throws AmountException
      */
     public function fetch(string $mountHint, string $remotePath, string $toFolder, array $options = []): array
     {
         $this->actor->authorize();
-
-        $mounts = new Mounts($this->actor);
         $mount = $this->mountFor($mountHint);
+
+        try {
+            return $this->fetchFrom($mount, $remotePath, $toFolder, $options);
+        } catch (AmountException $e) {
+            // What the caller may not do or got wrong is only said to them; what broke, to the administrator too.
+            if (in_array($e->error, ['fetch_failed', 'folder_failed'], true) || $e->getPrevious() instanceof DiskException) {
+                EventLog::refused(
+                    'Download of "' . $remotePath . '" into "' . $toFolder . '" for user ' . $this->actor->userId() . ' could not start',
+                    $e->getMessage(),
+                    $mount,
+                    $e->error === 'fetch_failed' ? EventLog::ERROR : EventLog::WARNING
+                );
+            }
+
+            throw $e;
+        }
+    }
+
+    /** @throws AmountException */
+    private function fetchFrom(Mount $mount, string $remotePath, string $toFolder, array $options): array
+    {
         $remote = Paths::clean($remotePath);
         $to = Paths::clean($toFolder);
 
@@ -385,61 +412,36 @@ final class Delivery
             throw AmountException::invalid('error_path_invalid');
         }
 
-        $base = $mounts->base($mount);
-        $key = Paths::remote($base, $remote);
+        $key = Paths::remote((new Mounts($this->actor))->base($mount), $remote);
         $recursive = !empty($options['recursive']);
-        $limit = $recursive ? 2000 : 200;
-        $found = [];
 
         try {
             $fs = $mount->filesystem();
-
-            if ($fs->fileExists($key)) {
-                $found[] = ['key' => $key, 'rel' => basename($key)];
-            } else {
-                foreach ($fs->listContents($key, $recursive) as $item) {
-                    if (!$item->isFile()) {
-                        continue;
-                    }
-                    if (count($found) >= $limit) {
-                        throw new AmountException('too_many_files', AmountException::text('aMount::global.error_fetch_too_many', ['max' => $limit]), 422);
-                    }
-                    // Kept relative to the folder asked for: a recursive fetch rebuilds its subfolders.
-                    $rel = ltrim(substr($item->path(), strlen(rtrim($key, '/'))), '/');
-                    $found[] = ['key' => $item->path(), 'rel' => $recursive ? $rel : basename($item->path())];
-                }
-            }
+            [$found, $folders, $skipped] = $this->remoteFiles($mount, $fs, $key, $to, $recursive);
         } catch (AmountException $e) {
             throw $e;
         } catch (Throwable $e) {
-            // The store's own reason (a computer's refusal, say) is under Flysystem's wrapper.
-            $reason = $e->getPrevious() !== null ? $e->getMessage() . ': ' . $e->getPrevious()->getMessage() : $e->getMessage();
-
-            throw new AmountException('fetch_failed', Mounts::redact($reason, $mount), 502);
+            throw new AmountException('fetch_failed', Mounts::redact(Reason::of($e), $mount), 502);
         }
 
-        if ($found === []) {
-            throw AmountException::notFound(AmountException::text('aMount::global.what_remote_file'));
+        if ($recursive) {
+            [$found, $folders, $closed] = $this->leaveOutHidden($found, $folders, $to);
+            $skipped = array_merge($skipped, $closed);
         }
 
-        [$found, $skipped] = $recursive ? $this->leaveOutHidden($found, $to) : [$found, []];
+        if ($found === [] && $folders === []) {
+            throw $skipped !== []
+                ? new AmountException('path_denied', $skipped[0]['reason'], 403)
+                : AmountException::notFound(AmountException::text('aMount::global.what_remote_file'));
+        }
 
         // Files from a computer always fill a site folder only up to its quota. Checked for the
         // whole batch before anything moves, so a fetch that cannot fit says so at once.
         $quota = $mount->driver === 'ai-computer' ? \Elcreator\aMount\Drivers\ComputerDriver::siteQuota($mount->credentials()) : null;
-        $sizes = [];
-
-        try {
-            foreach ($found as $i => $file) {
-                $sizes[$i] = [(int) $fs->fileSize($file['key']), (int) $fs->lastModified($file['key'])];
-            }
-        } catch (Throwable $e) {
-            throw new AmountException('fetch_failed', Mounts::redact($e->getMessage(), $mount), 502);
-        }
 
         if ($quota !== null) {
             $used = Transfer::folderBytes(Paths::absolute($to));
-            $incoming = array_sum(array_column($sizes, 0));
+            $incoming = array_sum(array_column($found, 'size'));
             if ($used + $incoming > $quota) {
                 throw new AmountException('quota_exceeded', AmountException::text('aMount::global.error_site_quota', [
                     'folder' => $to, 'quota' => round($quota / 1048576), 'used' => round($used / 1048576), 'incoming' => round($incoming / 1048576),
@@ -448,7 +450,7 @@ final class Delivery
         }
 
         // Last, so that a refusal above leaves no new folder behind.
-        $created = $this->createSiteFolder($to);
+        $created = SiteFolder::create($this->actor->scope(), $to);
 
         // A throw-away rule anchors the entries to the destination folder and its checks.
         try {
@@ -459,7 +461,7 @@ final class Delivery
                 'min_age' => 0,
             ], (string) ($options['origin'] ?? 'api-fetch'));
         } catch (Throwable $e) {
-            self::removeFolders($created);
+            Disk::removeFolders($created);
 
             throw $e;
         }
@@ -467,18 +469,17 @@ final class Delivery
         try {
             $ids = [];
 
-            foreach ($found as $i => $file) {
+            foreach ($found as $file) {
                 $local = Paths::remote($to, $file['rel']);
-                [$size, $mtime] = $sizes[$i];
 
                 $ids[] = FileEntry::query()->create([
                     'rule_id' => $rule->getKey(),
                     'mount_id' => $mount->getKey(),
                     'path_hash' => Paths::hash($local),
                     'local_path' => $local,
-                    'remote_path' => $file['key'],
-                    'size' => $size,
-                    'mtime' => $mtime,
+                    'remote_path' => $file['path'],
+                    'size' => $file['size'],
+                    'mtime' => $file['mtime'],
                     'visibility' => Rule::PRIVATE,
                     'status' => FileEntry::UPLOADED,
                     'local_removed' => true,
@@ -494,21 +495,107 @@ final class Delivery
                 'quota' => $quota,
                 'delete_remote' => !empty($options['delete_remote']),
                 'allow_code' => (bool) ($options['allow_code'] ?? true),
+                'folders' => array_map(static fn (string $folder) => Paths::remote($to, $folder), $folders),
+                'rule' => $rule,
             ]);
         } catch (RuntimeException $e) {
             $this->discard($rule);
-            self::removeFolders($created);
+            Disk::removeFolders($created);
 
-            throw new AmountException('run_refused', $e->getMessage(), 409);
+            throw new AmountException('run_refused', $e->getMessage(), 409, $e);
         } catch (Throwable $e) {
             $this->discard($rule);
-            self::removeFolders($created);
+            Disk::removeFolders($created);
 
-            throw new AmountException('fetch_failed', Mounts::redact($e->getMessage(), $mount), 502);
+            throw new AmountException('fetch_failed', Mounts::redact(Reason::of($e), $mount), 502);
         }
 
-        return ['run' => $run->uuid, 'mount' => $mount->uuid, 'files' => count($ids), 'to' => $to,
+        return ['run' => $run->uuid, 'mount' => $mount->uuid, 'files' => count($ids), 'folders' => count($folders), 'to' => $to,
             'skipped' => array_slice($skipped, 0, self::SKIPPED_LISTED), 'skipped_total' => count($skipped)];
+    }
+
+    /**
+     * What there is to fetch, each file with its path below the destination, its size and its date.
+     *
+     * @return array{0: array<int, array{path: string, rel: string, size: int, mtime: int}>, 1: string[], 2: array<int, array{path: string, reason: string}>}
+     *         the files, the folders (parents first, only for a recursive fetch), and what cannot be had here
+     * @throws AmountException
+     */
+    private function remoteFiles(Mount $mount, Filesystem $fs, string $key, string $to, bool $recursive): array
+    {
+        $driver = Drivers::get($mount->driver);
+        $exports = $driver->exports();
+        $limit = $recursive ? 2000 : 200;
+        $items = [];
+        $folders = [];
+        $skipped = [];
+
+        if (RemoteTree::isFile($mount, $fs, $key)) {
+            $items[] = ['path' => $key, 'rel' => basename($key), 'size' => null, 'mtime' => null, 'mime' => $exports === [] ? null : $fs->mimeType($key)];
+        } else {
+            foreach (RemoteTree::walk($mount, $fs, $key, $recursive) as $item) {
+                if ($item['dir'] && !$recursive) {
+                    continue;
+                }
+
+                if (count($items) + count($folders) >= $limit) {
+                    throw new AmountException('too_many_files', AmountException::text('aMount::global.error_fetch_too_many', ['max' => $limit]), 422);
+                }
+
+                // A store may hold names that would climb out of the destination.
+                if (Paths::clean($item['rel']) !== $item['rel']) {
+                    $skipped[] = ['path' => Paths::remote($to, $item['rel']), 'reason' => AmountException::text('aMount::global.error_path_invalid')];
+                } elseif ($item['dir']) {
+                    $folders[$item['rel']] = true;
+                } else {
+                    $items[] = $item;
+                }
+            }
+
+            // An empty folder asked for by its own name.
+            if ($recursive && $items === [] && $folders === [] && $skipped === [] && $fs->directoryExists($key)) {
+                $folders[''] = true;
+            }
+        }
+
+        $found = [];
+
+        foreach ($items as $item) {
+            $empty = $item['size'] === 0 && !isset($exports[(string) $item['mime']]);
+
+            // Some stores note a folder as an empty file of the same name.
+            if ($empty && (isset($folders[$item['rel']]) || $driver->isFolderMarker($mount->credentials(), $item['path']))) {
+                $recursive && $folders[$item['rel']] = true;
+
+                continue;
+            }
+
+            $rel = $item['rel'];
+            $extension = $exports[(string) $item['mime']] ?? null;
+
+            if ($extension !== null && strtolower(pathinfo($rel, PATHINFO_EXTENSION)) !== $extension) {
+                $rel .= '.' . $extension;
+            }
+
+            // Google Drive allows two files of one name in a folder; a disk does not.
+            if (isset($found[$rel]) || isset($folders[$rel])) {
+                $skipped[] = ['path' => Paths::remote($to, $rel), 'reason' => AmountException::text('aMount::global.error_fetch_same_name')];
+
+                continue;
+            }
+
+            $found[$rel] = [
+                'path' => $item['path'],
+                'rel' => $rel,
+                'size' => (int) ($item['size'] ?? ($extension !== null ? 0 : $fs->fileSize($item['path']))),
+                'mtime' => (int) ($item['mtime'] ?? $fs->lastModified($item['path'])),
+            ];
+        }
+
+        $folders = array_map('strval', array_keys($folders));
+        sort($folders, SORT_STRING);
+
+        return [array_values($found), $folders, $skipped];
     }
 
     /**
@@ -517,106 +604,48 @@ final class Delivery
      * asked once; the reason given does not say why a folder is closed. Files going straight into
      * `to` are not filtered: the download run refuses those up front, as for a single file.
      *
-     * @param array<int, array{key: string, rel: string}> $found
-     * @return array{0: array<int, array{key: string, rel: string}>, 1: array<int, array{path: string, reason: string}>}
-     * @throws AmountException when nothing is left
+     * @param array<int, array{path: string, rel: string, size: int, mtime: int}> $found
+     * @param string[] $folders
+     * @return array{0: array<int, array{path: string, rel: string, size: int, mtime: int}>, 1: string[], 2: array<int, array{path: string, reason: string}>}
      */
-    private function leaveOutHidden(array $found, string $to): array
+    private function leaveOutHidden(array $found, array $folders, string $to): array
     {
         $scope = $this->actor->scope();
-        $closed = [];
+        $open = [];
+        $isOpen = static function (string $folder) use (&$open, $scope): bool {
+            return $open[$folder] ??= SiteFolder::open($scope, $folder);
+        };
+        $reason = static fn (string $folder) => AmountException::text('aMount::global.error_fetch_left_out', ['folder' => $folder]);
         $kept = [];
         $skipped = [];
+        $named = [];
 
         foreach ($found as $file) {
             $sub = dirname($file['rel']);
-            $local = Paths::remote($to, $file['rel']);
+            $folder = $sub === '.' || $sub === '' ? '' : Paths::remote($to, $sub);
 
-            if ($sub !== '.' && $sub !== '') {
-                $folder = Paths::remote($to, $sub);
-
-                if (!isset($closed[$folder])) {
-                    $absolute = Paths::absolute($folder);
-                    $probe = Transfer::existingParent($absolute);
-                    // denyFile() takes a path that may not exist yet; the nearest existing folder answers the rest.
-                    $closed[$folder] = $scope->denyFile($absolute) !== null
-                        || $scope->denyDirectory($probe) !== null || !$scope->canCreateIn($probe);
-                }
-
-                if ($closed[$folder]) {
-                    $skipped[] = ['path' => $local, 'reason' => AmountException::text('aMount::global.error_fetch_left_out', ['folder' => $folder])];
-                    continue;
-                }
+            if ($folder === '' || $isOpen($folder)) {
+                $kept[] = $file;
+            } else {
+                $skipped[] = ['path' => Paths::remote($to, $file['rel']), 'reason' => $reason($folder)];
+                $named[$folder] = true;
             }
-
-            $kept[] = $file;
         }
 
-        if ($kept === []) {
-            throw new AmountException('path_denied', $skipped[0]['reason'], 403);
-        }
+        $openFolders = [];
 
-        return [$kept, $skipped];
-    }
+        foreach ($folders as $rel) {
+            $folder = Paths::remote($to, $rel);
 
-    /**
-     * Make a missing destination folder, only where the manager could make it in the file manager.
-     *
-     * @return string[] the folders created, deepest last
-     * @throws AmountException
-     */
-    private function createSiteFolder(string $to): array
-    {
-        $absolute = Paths::absolute($to);
-
-        $scope = $this->actor->scope();
-        $deny = static fn (string $reason) => new AmountException('path_denied',
-            AmountException::text('aMount::global.error_path_denied', ['reason' => $reason]), 403);
-
-        // Rules that probe nothing come first: outside the root, a protected or restricted place.
-        if (($reason = $scope->denyFile($absolute)) !== null) {
-            throw $deny($reason);
-        }
-
-        if (file_exists($absolute)) {
-            return [];
-        }
-
-        $parent = Transfer::existingParent($absolute);
-
-        if (($reason = $scope->denyDirectory($parent)) !== null) {
-            throw $deny($reason);
-        }
-
-        if (!$scope->canCreateIn($parent) || !Disk::writable($parent)) {
-            throw new AmountException('modify_denied', AmountException::text('aMount::global.error_folder_create', ['folder' => $to]), 403);
-        }
-
-        $created = [];
-        $path = $parent;
-
-        foreach (explode('/', substr($absolute, strlen($parent) + 1)) as $name) {
-            $path .= '/' . $name;
-
-            // A file or a broken link in the way makes mkdir fail too.
-            if (Transfer::nameProblem($name) !== null || is_link($path) || file_exists($path) || !@mkdir($path, 0775)) {
-                self::removeFolders($created);
-
-                throw new AmountException('folder_failed', AmountException::text('aMount::global.error_folder_create', ['folder' => $to]), 409);
+            if ($isOpen($folder)) {
+                $openFolders[] = $rel;
+            } elseif (!isset($named[$folder])) { // its files were named above
+                $skipped[] = ['path' => $folder, 'reason' => $reason($folder)];
             }
-
-            $created[] = $path;
         }
 
-        return $created;
-    }
-
-    /** @param string[] $folders as createSiteFolder() returned them; only empty ones go */
-    private static function removeFolders(array $folders): void
-    {
-        foreach (array_reverse($folders) as $folder) {
-            @rmdir($folder);
-        }
+        // Nothing but folders around what is closed is not worth making.
+        return $kept === [] && $skipped !== [] && $found !== [] ? [[], [], $skipped] : [$kept, $openFolders, $skipped];
     }
 
     /** @throws AmountException a rule the actor may not use, or whose mount is not theirs, is "not found" */
@@ -678,6 +707,8 @@ final class Delivery
     {
         $payload = is_array($run->payload_json) ? $run->payload_json : [];
 
+        $problems = $run->isDownload() ? $run->notWritten() : [];
+
         return array_filter([
             'run' => $run->uuid,
             'status' => $run->status,
@@ -695,6 +726,9 @@ final class Delivery
             'usage' => $run->direction === 'size' ? ($payload['usage'] ?? null) : null,
             // Files an upload left out on purpose, each with its reason ({count, files}).
             'not_transferred' => $payload['not_transferred'] ?? null,
+            // Files and folders a download did not write; `kept` ones were here already and left alone.
+            'not_written' => $problems === [] ? null : array_slice($problems, 0, self::SKIPPED_LISTED),
+            'not_written_total' => $problems === [] ? null : count($problems),
         ], static fn ($v) => $v !== null);
     }
 

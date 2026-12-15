@@ -17,7 +17,10 @@ use RuntimeException;
  * Subclasses stay declarative. A field is
  *   ['name', 'label' => lang key, 'type' => text|password|textarea|select|bool|number,
  *    'required' => bool, 'secret' => bool, 'default' => mixed, 'options' => [value => label],
- *    'help' => lang key]
+ *    'help' => lang key, 'fresh' => mixed, 'show' => [field => value or values]]
+ * `default` stands in for a value that is missing, in mounts saved before the field existed too;
+ * `fresh` is what a new form starts with when that should differ. A `hidden` field is set by the
+ * server ({@see prepare()}) and never taken from a request.
  * `secret` fields are never sent back to the browser: the form shows "set" and
  * an empty box keeps the stored value.
  */
@@ -79,8 +82,10 @@ abstract class Driver
     /**
      * Whether "Test connection" only lists the folder instead of writing, reading back and
      * deleting a probe object.
+     *
+     * @param array<string, mixed> $config
      */
-    public function testsByReading(): bool
+    public function testsByReading(array $config = []): bool
     {
         return false;
     }
@@ -120,6 +125,36 @@ abstract class Driver
         return [];
     }
 
+    /**
+     * Whether a recursive listing returns every folder below with paths that can be used again.
+     * When not, {@see \Elcreator\aMount\Services\RemoteTree} lists folder by folder and builds the paths itself.
+     */
+    public function listsWholeTree(): bool
+    {
+        return true;
+    }
+
+    /**
+     * Whether an existing "file" is only the store's way to note that a folder exists.
+     *
+     * @param array<string, mixed> $config
+     */
+    public function isFolderMarker(array $config, string $path): bool
+    {
+        return false;
+    }
+
+    /**
+     * MIME types that have no bytes of their own and are downloaded as another kind of file,
+     * MIME type => extension of that file. Their size is unknown until then.
+     *
+     * @return array<string, string>
+     */
+    public function exports(): array
+    {
+        return [];
+    }
+
     /** Whether the settings can carry a public base URL the adapter cannot work out itself. */
     public function needsPublicUrl(): bool
     {
@@ -150,6 +185,30 @@ abstract class Driver
     public function installCommand(): string
     {
         return 'cd core && php artisan amount:drivers --install=' . $this->id();
+    }
+
+    /**
+     * Fill in the `hidden` fields when settings are saved or tested: what the manager was granted
+     * with "Connect", or which of the site's accounts is theirs.
+     *
+     * @param array<string, mixed> $config
+     * @return array<string, mixed>
+     */
+    public function prepare(array $config, int $userId, bool $administrator): array
+    {
+        return $config;
+    }
+
+    /** Whether these settings take their access from the "Connect" button. @param array<string, mixed> $config */
+    public function connects(array $config): bool
+    {
+        return false;
+    }
+
+    /** The choice that makes {@see connects()} true, as settings. @return array<string, string> */
+    public function connectChoice(): array
+    {
+        return [];
     }
 
     /** Settings errors, field => message key. Empty when usable. @return array<string, string> */
@@ -203,7 +262,9 @@ abstract class Driver
         $errors = $this->validate($config);
 
         if ($errors !== []) {
-            throw new RuntimeException($this->label() . ': missing ' . implode(', ', array_keys($errors)) . '.');
+            $missing = array_keys($errors, 'aMount::global.error_field_required', true);
+
+            throw new RuntimeException($this->label() . ': ' . ($missing !== [] ? 'missing ' . implode(', ', $missing) . '.' : Lang::get((string) reset($errors))));
         }
 
         if (empty($options['_trusted'])) {
@@ -269,7 +330,7 @@ abstract class Driver
             'packages' => $this->packages(),
             'install' => $this->installCommand(),
             'fields' => $this->fields(),
-            'defaults' => $this->defaults(),
+            'defaults' => array_column(array_filter($this->fields(), static fn (array $f) => array_key_exists('fresh', $f)), 'fresh', 'name') + $this->defaults(),
             'supports_visibility' => $this->supportsVisibility(),
             'needs_public_url' => $this->needsPublicUrl(),
             'admin_only' => $this->touchesHost(),
@@ -305,9 +366,14 @@ abstract class Driver
         return ['name' => $name, 'type' => 'bool', 'default' => $default, 'label' => 'aMount::global.f_' . $name] + $extra;
     }
 
-    protected static function select(string $name, array $options, $default = null, bool $required = false): array
+    protected static function select(string $name, array $options, $default = null, bool $required = false, array $extra = []): array
     {
-        return ['name' => $name, 'type' => 'select', 'options' => $options, 'default' => $default, 'required' => $required, 'label' => 'aMount::global.f_' . $name];
+        return ['name' => $name, 'type' => 'select', 'options' => $options, 'default' => $default, 'required' => $required, 'label' => 'aMount::global.f_' . $name] + $extra;
+    }
+
+    protected static function hidden(string $name): array
+    {
+        return ['name' => $name, 'type' => 'hidden', 'label' => $name];
     }
 
     /** The prefix every adapter takes: trimmed, no edge slashes. */

@@ -39,6 +39,10 @@ it('describes every driver completely, with labels that exist in lang/en', funct
             ->and(amountHas($lang, $id, $d['description']))->toBeTrue();
 
         foreach ($d['fields'] as $field) {
+            if ($field['type'] === 'hidden') {
+                continue; // set by the server, never drawn
+            }
+
             expect($field)->toHaveKeys(['name', 'type', 'label'], "driver {$id}")
                 ->and(['text', 'password', 'textarea', 'select', 'bool', 'number'])->toContain($field['type'])
                 ->and(amountHas($lang, $id, $field['label']))->toBeTrue();
@@ -49,6 +53,10 @@ it('describes every driver completely, with labels that exist in lang/en', funct
 
             if ($field['type'] === 'select') {
                 expect($field['options'])->not->toBeEmpty();
+
+                foreach ($field['options'] as $option) {
+                    str_starts_with((string) $option, 'aMount::') && expect(amountHas($lang, $id, $option))->toBeTrue();
+                }
             }
 
             // Anything that holds a credential must be flagged so it is masked.
@@ -63,7 +71,7 @@ it('only uses lang keys that exist', function () {
     $lang = amountLang();
     $used = [];
 
-    foreach (['Drivers', 'Services', 'Listeners', 'Console', 'Mcp', 'Queue', 'Workers'] as $dir) {
+    foreach (['Cloud', 'Drivers', 'Services', 'Listeners', 'Console', 'Mcp', 'Queue', 'Workers'] as $dir) {
         $path = dirname(__DIR__, 2) . '/src/' . $dir;
 
         if (!is_dir($path)) {

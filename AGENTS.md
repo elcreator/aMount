@@ -29,6 +29,7 @@ src/Console/                 SyncHandler, DriverInstallHandler (task handlers), 
 src/Workers/SyncWorker       sTask worker (file guarded: only loads when sTask exists)
 src/Listeners/               NotFound (OnPageNotFound), Cleanup (OnManagerDeleteUser)
 src/Drivers/                 one class per Flysystem adapter; Drivers::all()
+src/Cloud/                   Apps, OAuth, Grants: connecting Google Drive, OneDrive and Dropbox without keys
 src/Support/                 Config, Paths, Principal, Scope, Crypt, Lang, ProgressStream
 src/Mcp/                     optional eMCP tools (soft dependency)
 tests/                       Pest, in-memory SQLite built by the package's real migrations
@@ -43,6 +44,18 @@ ci/ .github/                 builds a full CMS with the plugin inside (Docker), 
 - **What PHP itself may do on disk is `Support\Disk`** (`readable()`/`writable()`), apart from what the manager may
   (`Scope`). Transfers ask it up front (`Transfer::destination()`, `Delivery::deliver()`) and per file in the worker,
   always after the `Scope` check. Tests run as root, where every chmod passes: fake it with `Disk::$probe`.
+  Folders are made only by `Disk::makeFolder()` (mode from the CMS settings, the umask undone, the parent's group bits
+  kept), in the site through `Services\SiteFolder`.
+- **Listing a remote folder = `Services\RemoteTree`**, never `listContents()` with path arithmetic: stores return the
+  folder itself, neighbours of a bare prefix, markers as files and paths with the server's prefix. Where an adapter
+  hides a refusal or an empty folder, a subclass in `src/Drivers/Adapters/` corrects it: a listing must throw rather than
+  look empty, or a fetch reports success with files missing. `Driver::listsWholeTree()/isFolderMarker()/exports()` carry
+  the differences. `AdapterListingTest` skips the stores whose package is absent, so in CI only SFTP runs; install the
+  others in the test core when changing them.
+- **Failures go to the CMS event log through `Support\EventLog`**: once per run, when the final state is written
+  (`Runs::advance()` returned true). The text is HTML there and quotes remote names, so it is escaped. Reasons pass
+  `Support\Reason::of()` (no stack traces, no server paths) and `Mounts::redact()`. `SyncHandler` throws for a failed
+  run, after which the CMS task is `failed` too. A download where everything was already here is `done`.
 - **`/local/check` must not reveal existence outside the manager's root**: it runs `denyFile()` (no filesystem probing)
   first, and only then asks whether the path exists.
 - **A stranger's personal mount is "not found", never "forbidden"** (and not even an administrator opens it);
@@ -109,12 +122,23 @@ ci/ .github/                 builds a full CMS with the plugin inside (Docker), 
   (`ConnectedKey`, encrypted in `amount_state`) and sits between a mount's own key and the
   configured one in `KeySource`; `Mount::filesystem()` passes the owner, else `configuredBy()`.
 
+- **Cloud drives without keys (`src/Cloud/`)**: `Apps` holds what an administrator sets up once (OAuth
+  clients, Google service accounts with `access` admins|user|all; configuration wins over the page), `OAuth` is the
+  code flow with PKCE, `Grants` keeps what a manager allowed until the mount is saved. The way back is
+  `/amount/connect-return` (`ConnectReturn`): fixed and without a query, because providers match it exactly; the
+  callback path travels in `state`. A driver with "Connect" uses the trait `ConnectsWithApp`. `hidden` fields
+  (`robot`, `granted_for`, `granted_access`, `folder_id`) are filled by `Driver::prepare()` and ignored in requests.
+  `default` of a field is what an *old* mount without it means (whole drive, own token) - never change it;
+  `fresh` is what a new form starts with. `robotKey()` is asked on every connection, with the owner's id.
+- **Refresh tokens rotate (Microsoft)**: `OAuthToken` keeps the newest in `amount_state` (`Support\Vault`) under a hash of the
+  one the mount was saved with, so it works for config mounts and drafts too. Nothing writes to the mount.
+
 ## HTTP contract (JSON)
 
 `{ok:true, ...}` or `{ok:false, error, message[, errors, candidates]}` with the refusal's HTTP status
 (403 forbidden, 404 not found, 409 ambiguous/refused, 422 invalid with `errors` field => message, 502 store failure).
 `GET /bootstrap` returns `drivers, driver_installs (unfinished installs by driver id, administrators only), mounts, foreign_mounts, rules, presets, runs, queue, server (administrators only, else
-null), flags{may_manage,is_admin,may_install_drivers,use_udperms,serve_enabled}, user_id, groups (administrators only), limits, csrf_token`.
+null), cloud{connect,robot,robot_shared,granted}, flags{may_manage,is_admin,may_install_drivers,use_udperms,serve_enabled}, user_id, groups (administrators only), limits, csrf_token`.
 Runs are presented by `Controller::presentRun()`.
 
 ## Tests

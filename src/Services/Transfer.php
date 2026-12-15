@@ -3,14 +3,18 @@
 namespace Elcreator\aMount\Services;
 
 use Closure;
+use Elcreator\aMount\Drivers\Drivers;
 use Elcreator\aMount\Models\FileEntry;
 use Elcreator\aMount\Models\Mount;
 use Elcreator\aMount\Models\Rule;
 use Elcreator\aMount\Models\Run;
 use Elcreator\aMount\Support\Disk;
+use Elcreator\aMount\Support\DiskException;
+use Elcreator\aMount\Support\EventLog;
 use Elcreator\aMount\Support\Paths;
 use Elcreator\aMount\Support\Principal;
 use Elcreator\aMount\Support\ProgressStream;
+use Elcreator\aMount\Support\Reason;
 use Elcreator\aMount\Support\Scope;
 use Elcreator\aMount\Support\TransferAborted;
 use League\Flysystem\Filesystem;
@@ -125,7 +129,7 @@ final class Transfer
     private static function replaceable(string $target, string $name, string $folder): string
     {
         if (!Disk::writable($target)) {
-            throw new RuntimeException('"' . $name . '" in "' . $folder . '" cannot be replaced: the web server has no write permission on that file.');
+            throw new DiskException('"' . $name . '" in "' . $folder . '" cannot be replaced: the web server has no write permission on that file.');
         }
 
         return $target;
@@ -217,7 +221,7 @@ final class Transfer
 
         // The manager may, but the web server's account must be able to as well.
         if (!Disk::writable($probe)) {
-            throw new RuntimeException('The site cannot write into "' . $folder . '": the web server has no write permission there.');
+            throw new DiskException('The site cannot write into "' . $folder . '": the web server has no write permission there.');
         }
 
         if (is_link($target) || is_dir($target)) {
@@ -271,9 +275,11 @@ final class Transfer
      *
      * @param callable(int): bool|null $progress return false to abort
      *
+     * @param bool $sized false for a document the store exports: its size is not known before it is here
+     *
      * @throws RuntimeException|TransferAborted
      */
-    public static function download(Filesystem $fs, string $remotePath, string $absolute, ?int $mtime = null, bool $overwrite = false, ?callable $progress = null): void
+    public static function download(Filesystem $fs, string $remotePath, string $absolute, ?int $mtime = null, bool $overwrite = false, ?callable $progress = null, bool $sized = true): void
     {
         if (file_exists($absolute) && !$overwrite) {
             throw new RuntimeException('"' . basename($absolute) . '" already exists.');
@@ -281,7 +287,7 @@ final class Transfer
 
         $directory = dirname($absolute);
 
-        if (!is_dir($directory) && !@mkdir($directory, 0775, true) && !is_dir($directory)) {
+        if (Disk::makeFolder($directory) === null) {
             throw new RuntimeException('The folder "' . basename($directory) . '" cannot be created.');
         }
 
@@ -295,7 +301,7 @@ final class Transfer
             @unlink($part);
         }
 
-        $expected = (int) $fs->fileSize($remotePath);
+        $expected = $sized ? (int) $fs->fileSize($remotePath) : null;
         $in = $fs->readStream($remotePath);
         $out = @fopen($part, 'wb');
 
@@ -329,7 +335,7 @@ final class Transfer
 
         $got = (int) filesize($part);
 
-        if ($got !== $expected) {
+        if ($expected !== null && $got !== $expected) {
             @unlink($part);
 
             throw new RuntimeException('Size mismatch after download: expected ' . $expected . ' bytes, got ' . $got . '.');
@@ -340,6 +346,8 @@ final class Transfer
 
             throw new RuntimeException('The downloaded file could not be moved into place.');
         }
+
+        Disk::fileMode($absolute);
 
         if ($mtime !== null && $mtime > 0) {
             @touch($absolute, $mtime);
@@ -373,6 +381,7 @@ final class Transfer
         $quota = isset($payload['quota']) ? (int) $payload['quota'] : null;
         $allowCode = (bool) ($payload['allow_code'] ?? true);
         $processed = 0;
+        $exports = Drivers::get($this->mount->driver)->exports();
 
         if (!Runs::advance($this->run, [
             'status' => Run::UPLOADING,
@@ -381,6 +390,15 @@ final class Transfer
             'heartbeat_at' => now(),
         ])) {
             return true;
+        }
+
+        if (!isset($payload['folders_made'])) {
+            [$payload['folders_made'], $payload['folder_errors']] = $this->makeFolders((array) ($payload['folders'] ?? []));
+            unset($payload['folders']);
+
+            if (!Runs::advance($this->run, ['payload_json' => $payload, 'heartbeat_at' => now()])) {
+                return true;
+            }
         }
 
         foreach ($ids as $id) {
@@ -403,7 +421,7 @@ final class Transfer
                 $results[$id] = ['ok' => false, 'error' => 'The file is no longer known to aMount.'];
             } else {
                 try {
-                    $results[$id] = $this->restore($entry, $to, $overwrite, $deleteRemote, $quota, $allowCode);
+                    $results[$id] = $this->restore($entry, $to, $overwrite, $deleteRemote, $quota, $allowCode, $exports);
                 } catch (TransferConflict $e) {
                     $results[$id] = ['ok' => false, 'skipped' => true, 'code' => $e->errorCode, 'error' => mb_substr($e->getMessage(), 0, 500)];
                 } catch (TransferAborted $e) {
@@ -413,12 +431,16 @@ final class Transfer
                         return true;
                     }
 
-                    $results[$id] = ['ok' => false, 'error' => mb_substr($e->getMessage(), 0, 500)];
+                    $results[$id] = ['ok' => false, 'error' => Mounts::redact(Reason::of($e), $this->mount)];
+                }
+
+                if (!$results[$id]['ok']) {
+                    $results[$id]['path'] = (string) $entry->local_path;
                 }
             }
 
             $done = count(array_filter($results, static fn ($r) => !empty($r['ok'])));
-            $failed = count($results) - $done;
+            $failed = count(array_filter($results, static fn ($r) => empty($r['ok']) && ($r['code'] ?? '') !== 'conflict')); // kept as asked is no failure
             $bytes = (int) FileEntry::query()->whereIn('id', array_keys($results))->sum('size');
 
             $payload['results'] = $results;
@@ -434,32 +456,76 @@ final class Transfer
                 return true;
             }
 
-            $this->emit(!empty($results[$id]['ok']) ? 'Downloaded ' . basename((string) ($entry->local_path ?? '')) : (string) ($results[$id]['error'] ?? ''), empty($results[$id]['ok']) ? 'warning' : 'info');
+            $this->emit(!empty($results[$id]['ok']) ? 'Downloaded ' . basename((string) ($entry->local_path ?? '')) : self::named($results[$id]), empty($results[$id]['ok']) ? 'warning' : 'info');
         }
 
         $done = (int) $this->run->files_done;
-        $failed = (int) $this->run->files_failed;
-        $skipped = count(array_filter($results, static fn ($r) => !empty($r['skipped'])));
+        $folders = (int) ($payload['folders_made'] ?? 0);
+        $problems = $this->run->notWritten();
+        $kept = array_values(array_filter($problems, static fn (array $p) => $p['kept']));
+        $broken = array_values(array_filter($problems, static fn (array $p) => !$p['kept']));
+        $first = static fn (array $list) => self::named(['path' => $list[0]['path'], 'error' => $list[0]['reason']]);
         $message = 'Downloaded ' . $done . ' file(s)'
-            . ($skipped > 0 ? '; ' . $skipped . ' not written (conflict or name): ' . $this->firstError(array_filter($results, static fn ($r) => !empty($r['skipped']))) : '')
-            . ($failed - $skipped > 0 ? '; ' . ($failed - $skipped) . ' failed: ' . $this->firstError(array_filter($results, static fn ($r) => empty($r['ok']) && empty($r['skipped']))) : '')
-            . '.';
+            . ($folders > 0 ? ', made ' . $folders . ' folder(s)' : '')
+            . ($kept !== [] ? '; ' . count($kept) . ' not written (already here): ' . $first($kept) : '')
+            . ($broken !== [] ? '; ' . count($broken) . ' failed: ' . $first($broken) : '');
 
-        Runs::advance($this->run, [
-            'status' => $failed > 0 && $done === 0 ? Run::FAILED : Run::DONE,
-            'message' => mb_substr($message, 0, 500),
+        // Files that are all here already are no failure: asking again for a folder is how new files in it are fetched.
+        $status = $broken !== [] && $done === 0 && $folders === 0 ? Run::FAILED : Run::DONE;
+
+        if (Runs::advance($this->run, [
+            'status' => $status,
+            'message' => mb_substr(rtrim($message, '.') . '.', 0, 500),
             'finished_at' => now(),
-        ]);
-        $this->emit($message, $failed > 0 && $done === 0 ? 'error' : 'info');
+        ])) {
+            EventLog::run($this->run);
+        }
+
+        $this->emit($message, $status === Run::FAILED ? 'error' : 'info');
 
         return true;
+    }
+
+    /**
+     * The folders of the tree asked for, empty ones included. Made here and not when the download
+     * was asked for, so the account that writes the files is the one that owns their folders.
+     *
+     * @param string[] $folders site paths, parents first
+     * @return array{0: int, 1: array<int, array{path: string, error: string}>}
+     */
+    private function makeFolders(array $folders): array
+    {
+        $made = 0;
+        $errors = [];
+
+        foreach ($folders as $folder) {
+            try {
+                $made += count(SiteFolder::create($this->scope, (string) $folder));
+            } catch (Throwable $e) {
+                $errors[] = ['path' => (string) $folder, 'error' => Reason::of($e)];
+            }
+        }
+
+        return [$made, $errors];
+    }
+
+    /** A reason with the file it is about, unless it names the file itself. */
+    private static function named(array $result): string
+    {
+        $error = (string) ($result['error'] ?? 'unknown error');
+        $name = basename((string) ($result['path'] ?? ''));
+
+        return $name === '' || str_contains($error, $name) ? $error : '"' . $name . '": ' . $error;
     }
 
     /** Bytes in the destination folder, measured once per run and kept up to date. */
     private ?int $folderUsed = null;
 
-    /** @return array{ok: bool, error?: string, warning?: string} */
-    private function restore(FileEntry $entry, ?string $to, bool|string $overwrite, bool $deleteRemote, ?int $quota = null, bool $allowCode = true): array
+    /**
+     * @param array<string, string> $exports {@see \Elcreator\aMount\Drivers\Driver::exports()}
+     * @return array{ok: bool, error?: string, warning?: string}
+     */
+    private function restore(FileEntry $entry, ?string $to, bool|string $overwrite, bool $deleteRemote, ?int $quota = null, bool $allowCode = true, array $exports = []): array
     {
         if ($entry->status !== FileEntry::UPLOADED) {
             return ['ok' => false, 'error' => 'The file is not stored remotely.'];
@@ -484,6 +550,7 @@ final class Transfer
         $read = 0;
         $base = (int) $this->run->bytes_done;
         $file = (string) $entry->local_path;
+        $sized = $exports === [] || !isset($exports[$this->fs->mimeType($entry->remote_path)]);
 
         static::download($this->fs, $entry->remote_path, $target, (int) $entry->mtime, $overwrite, function (int $chunk) use (&$read, &$lastBeat, $base, $file): bool {
             $read += $chunk;
@@ -496,7 +563,7 @@ final class Transfer
             $this->emit('Downloading ' . basename($file), 'info', ['file' => $file, 'bytes_done' => $base + $read]);
 
             return Runs::advance($this->run, ['bytes_done' => $base + $read, 'current_file' => mb_substr($file, 0, 1000), 'heartbeat_at' => now()]);
-        });
+        }, $sized);
 
         if ($quota !== null && $this->folderUsed !== null) {
             $this->folderUsed += (int) $entry->size;
@@ -504,7 +571,7 @@ final class Transfer
         \Elcreator\aMount\Computer\Client::$destination = null;
 
         $result = ['ok' => true];
-        $update = [];
+        $update = $sized ? [] : ['size' => (int) @filesize($target)];
 
         if (rtrim($target, '/') === rtrim(Paths::absolute($entry->local_path), '/')) {
             // Back where it was: index it as present, so a `move` rule's next scan
@@ -543,17 +610,6 @@ final class Transfer
         }
 
         return $total;
-    }
-
-    private function firstError(array $results): string
-    {
-        foreach ($results as $result) {
-            if (empty($result['ok'])) {
-                return (string) ($result['error'] ?? 'unknown error');
-            }
-        }
-
-        return '';
     }
 
     private function emit(string $message, string $level = 'info', array $context = []): void

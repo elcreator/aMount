@@ -69,6 +69,26 @@ class Run extends Model
         return !$this->isActive();
     }
 
+    /**
+     * The files and folders a download did not write, each with its reason. `kept` ones are
+     * no failure: a file of that name is here already and was left alone, as asked.
+     *
+     * @return array<int, array{path: string, reason: string, kept: bool}>
+     */
+    public function notWritten(): array
+    {
+        $payload = is_array($this->payload_json) ? $this->payload_json : [];
+        $out = [];
+
+        foreach ([...array_values((array) ($payload['folder_errors'] ?? [])), ...array_values((array) ($payload['results'] ?? []))] as $result) {
+            if (empty($result['ok'])) {
+                $out[] = ['path' => (string) ($result['path'] ?? ''), 'reason' => (string) ($result['error'] ?? ''), 'kept' => ($result['code'] ?? '') === 'conflict'];
+            }
+        }
+
+        return $out;
+    }
+
     public function percent(): int
     {
         if ($this->status === self::DONE) {

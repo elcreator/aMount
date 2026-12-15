@@ -2,6 +2,7 @@
 
 namespace Elcreator\aMount\Drivers;
 
+use Elcreator\aMount\Drivers\Adapters\FtpFiles;
 use League\Flysystem\Ftp\FtpAdapter;
 use League\Flysystem\Ftp\FtpConnectionOptions;
 use League\Flysystem\FilesystemAdapter;
@@ -67,9 +68,15 @@ final class FtpDriver extends Driver
         return ['host' => trim((string) ($config['host'] ?? ''))];
     }
 
+    /** Only a folder-by-folder listing tells a folder that cannot be opened from an empty one. */
+    public function listsWholeTree(): bool
+    {
+        return false;
+    }
+
     protected function adapter(array $config, array $options): FilesystemAdapter
     {
-        return new FtpAdapter(FtpConnectionOptions::fromArray([
+        return new FtpFiles(FtpConnectionOptions::fromArray([
             // The checked address when the settings were not chosen by an administrator.
             'host' => $options['_pinned'][strtolower(trim((string) $config['host'], '[]'))] ?? trim((string) $config['host']),
             'root' => '/' . trim((string) ($config['root'] ?? '/'), '/'),

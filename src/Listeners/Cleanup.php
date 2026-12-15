@@ -2,6 +2,8 @@
 
 namespace Elcreator\aMount\Listeners;
 
+use Elcreator\aMount\Cloud\Apps;
+use Elcreator\aMount\Cloud\Grants;
 use Elcreator\aMount\Models\FileEntry;
 use Elcreator\aMount\Models\Mount;
 use Elcreator\aMount\Models\Rule;
@@ -39,6 +41,10 @@ final class Cleanup
         try {
             foreach (Mount::query()->where('owner_id', $userId)->get() as $mount) {
                 Mounts::purge($mount);
+            }
+
+            foreach (Apps::CONNECT as $driver) {
+                Grants::forget($userId, $driver);
             }
 
             $ids = Rule::query()->where('owner_id', $userId)->pluck('id')->all();

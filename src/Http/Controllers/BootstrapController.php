@@ -2,6 +2,7 @@
 
 namespace Elcreator\aMount\Http\Controllers;
 
+use Elcreator\aMount\Cloud\Apps;
 use Elcreator\aMount\Computer\ConnectedKey;
 use Elcreator\aMount\Computer\KeySource;
 use Elcreator\aMount\Drivers\Drivers;
@@ -57,6 +58,8 @@ class BootstrapController extends Controller
                 // the site's configured one, or none yet (the page then offers to connect).
                 'computers' => ['key' => ConnectedKey::get($actor->userId()) !== null ? 'connected'
                     : (KeySource::resolve('', null) !== null ? 'configured' : null)],
+                // How this manager can connect a drive without keys: "Connect" buttons, an address to share with.
+                'cloud' => Apps::forManager($actor->userId(), $principal->isAdministrator()),
                 'user_id' => $actor->userId(),
                 'groups' => $manage ? $this->userGroups() : [],
                 'limits' => [
@@ -85,6 +88,10 @@ class BootstrapController extends Controller
         $described['fields'] = array_map(static function (array $field): array {
             $field['label_text'] = Lang::get((string) ($field['label'] ?? $field['name']));
             $field['help_text'] = isset($field['help']) ? Lang::get((string) $field['help']) : null;
+
+            foreach ($field['options'] ?? [] as $value => $text) {
+                $field['options'][$value] = str_starts_with((string) $text, 'aMount::') ? Lang::get((string) $text) : $text;
+            }
 
             return $field;
         }, $described['fields']);

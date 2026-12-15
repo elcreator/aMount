@@ -82,7 +82,7 @@ test('driver labels, descriptions and help texts all resolve', function () {
     foreach (Drivers::all() as $driver) {
         $keys = [$driver->description()];
 
-        foreach ($driver->fields() as $field) {
+        foreach (array_filter($driver->fields(), static fn (array $f) => $f['type'] !== 'hidden') as $field) {
             $keys[] = (string) ($field['label'] ?? '');
             $keys[] = (string) ($field['help'] ?? '');
         }

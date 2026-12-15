@@ -2,6 +2,7 @@
 
 namespace Elcreator\aMount\Drivers;
 
+use Elcreator\aMount\Drivers\Adapters\SftpFiles;
 use Elcreator\aMount\Support\Lang;
 use League\Flysystem\FilesystemAdapter;
 use League\Flysystem\PhpseclibV3\SftpAdapter;
@@ -117,7 +118,7 @@ final class SftpDriver extends Driver
         $host = trim((string) $config['host']);
         $host = $options['_pinned'][strtolower(trim($host, '[]'))] ?? $host;
 
-        return new SftpAdapter(
+        return new SftpFiles(
             new SftpConnectionProvider(
                 host: $host,
                 username: trim((string) $config['username']),
