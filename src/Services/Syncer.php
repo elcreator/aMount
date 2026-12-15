@@ -10,9 +10,11 @@ use Elcreator\aMount\Models\Rule;
 use Elcreator\aMount\Models\Run;
 use Elcreator\aMount\Support\Config;
 use Elcreator\aMount\Support\Disk;
+use Elcreator\aMount\Support\EventLog;
 use Elcreator\aMount\Support\Paths;
 use Elcreator\aMount\Support\Principal;
 use Elcreator\aMount\Support\ProgressStream;
+use Elcreator\aMount\Support\Reason;
 use Elcreator\aMount\Support\Scope;
 use Elcreator\aMount\Support\TransferAborted;
 use League\Flysystem\Filesystem;
@@ -104,7 +106,7 @@ final class Syncer
                 return true;
             }
 
-            $this->fail($e->getMessage());
+            $this->fail(Reason::of($e));
 
             return true;
         }
@@ -295,15 +297,14 @@ final class Syncer
             $prefix = Paths::remote($prefix, $sub);
             $fs = $mount->filesystem();
 
-            foreach ($fs->listContents($prefix, true) as $item) {
-                if (!$item->isFile()) {
+            foreach (RemoteTree::walk($mount, $fs, $prefix, true) as $item) {
+                if ($item['dir']) {
                     continue;
                 }
 
-                $below = ltrim(substr($item->path(), strlen($prefix)), '/');
-                $label = str_contains($below, '/') ? explode('/', $below, 2)[0] : '/';
+                $label = str_contains($item['rel'], '/') ? explode('/', $item['rel'], 2)[0] : '/';
 
-                if (!$count($label, (int) $item->fileSize(), $item->path())) {
+                if (!$count($label, (int) $item['size'], $item['path'])) {
                     return true;
                 }
             }
@@ -724,7 +725,7 @@ final class Syncer
                 return 'cancelled';
             }
 
-            return $this->failEntry($entry, $e->getMessage(), $baseBytes + $size);
+            return $this->failEntry($entry, Mounts::redact(Reason::of($e), $mount), $baseBytes + $size);
         }
 
         if (is_resource($stream)) {
@@ -847,6 +848,7 @@ final class Syncer
 
         if (Runs::advance($this->run, ['status' => $status, 'message' => $message, 'current_file' => null, 'finished_at' => now(), 'heartbeat_at' => now()])) {
             Runs::schedule($rule);
+            EventLog::run($this->run);
         }
 
         $this->emit($message, $status === Run::DONE ? 'info' : 'error');
@@ -862,6 +864,8 @@ final class Syncer
             if ($rule !== null && !$this->run->isDownload()) {
                 Runs::schedule($rule);
             }
+
+            EventLog::run($this->run);
         }
 
         $this->emit($message, 'error');

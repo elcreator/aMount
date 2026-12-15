@@ -9,6 +9,8 @@ use Elcreator\aMount\Services\Syncer;
 use Elcreator\aMount\Support\Config;
 use EvolutionCMS\Interfaces\SystemTaskHandlerInterface;
 use EvolutionCMS\Models\SystemCliTask;
+use EvolutionCMS\Services\SystemTasks\TaskFailedException;
+use RuntimeException;
 
 /**
  * One slice of one run, executed by the CMS's own task worker.
@@ -27,6 +29,7 @@ class SyncHandler implements SystemTaskHandlerInterface
     /**
      * @param callable|null $report step/progress/message reporter from the worker
      * @return array{message: string, result: array}
+     * @throws RuntimeException when the run failed, so the CMS records the task as failed, with the reason
      */
     public function execute(SystemCliTask $task, ?callable $report = null)
     {
@@ -73,7 +76,16 @@ class SyncHandler implements SystemTaskHandlerInterface
             ];
         }
 
-        return $this->conclude($run, (string) ($run->message ?: $run->status));
+        $concluded = $this->conclude($run, (string) ($run->message ?: $run->status));
+
+        if ($run->status === Run::FAILED) {
+            // The named exception exists since CMS 3.5.12.
+            throw class_exists(TaskFailedException::class)
+                ? new TaskFailedException('AMOUNT_RUN_FAILED', $concluded['message'], $concluded['result'])
+                : new RuntimeException($concluded['message']);
+        }
+
+        return $concluded;
     }
 
     private function conclude(Run $run, string $message): array

@@ -532,6 +532,7 @@ return [
     'error_wrong_site' => 'Bu quraşdırma ":site" saytına xidmət etmir (xidmət etdiyi: :domains).',
     'error_site_quota' => 'Fayllar (:incoming MB) ":folder" kvotasına sığmır (:quota MB, istifadə olunub :used MB).',
     'error_computer_quota' => 'Fayllar (:incoming MB) kompüterin ":share" qovluğunun kvotasına sığmır (:quota MB, istifadə olunub :used MB).',
+    'error_fetch_same_name' => 'Gətirilmədi: eyni adlı başqa fayl və ya qovluq eyni yerə gedir.',
     'error_fetch_too_many' => 'Qovluqda :max fayldan çox var; onun içindəki bir qovluğu götürün.',
     'ui_computers_title' => 'Kompüterlərim',
     'ui_computers_intro' => 'Öz kompüterlərinizdən LendSpare proqramı ilə paylaşdığınız qovluqlar. Bu sayt ilk dəfə qovluq istədikdə kompüter sizdən icazə soruşur: göstərdiyi kodu bununla müqayisə edin.',

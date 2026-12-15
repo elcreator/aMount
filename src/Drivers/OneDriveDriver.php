@@ -2,6 +2,7 @@
 
 namespace Elcreator\aMount\Drivers;
 
+use Elcreator\aMount\Drivers\Adapters\OneDriveFiles;
 use Justus\FlysystemOneDrive\OneDriveAdapter;
 use League\Flysystem\FilesystemAdapter;
 use Microsoft\Graph\Graph;
@@ -70,7 +71,7 @@ final class OneDriveDriver extends Driver
 
         // /me/drive/root, or /drives/{id}/root for a named drive or library.
         return $driveId === ''
-            ? new OneDriveAdapter($graph, 'drive', ['directory_type' => 'me'])
-            : new OneDriveAdapter($graph, $driveId, ['directory_type' => 'drives']);
+            ? new OneDriveFiles($graph, 'drive', ['directory_type' => 'me'])
+            : new OneDriveFiles($graph, $driveId, ['directory_type' => 'drives']);
     }
 }

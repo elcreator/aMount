@@ -532,6 +532,7 @@ return [
     'error_wrong_site' => 'Diese Installation bedient ":site" nicht (sie bedient: :domains).',
     'error_site_quota' => 'Die Dateien (:incoming MB) passen nicht in das Kontingent von ":folder" (:quota MB, :used MB belegt).',
     'error_computer_quota' => 'Die Dateien (:incoming MB) passen nicht in das Kontingent des Computer-Ordners ":share" (:quota MB, :used MB belegt).',
+    'error_fetch_same_name' => 'Nicht abgerufen: Eine andere Datei oder ein anderer Ordner mit diesem Namen kommt an dieselbe Stelle.',
     'error_fetch_too_many' => 'Der Ordner enthält mehr als :max Dateien; rufen Sie einen Ordner darin ab.',
     'ui_computers_title' => 'Meine Computer',
     'ui_computers_intro' => 'Ordner, die Sie mit der LendSpare-Anwendung von Ihren eigenen Computern freigeben. Wenn diese Website zum ersten Mal einen Ordner anfordert, bittet Sie der Computer um Erlaubnis: Vergleichen Sie den angezeigten Code mit diesem.',

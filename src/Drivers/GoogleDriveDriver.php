@@ -2,6 +2,8 @@
 
 namespace Elcreator\aMount\Drivers;
 
+use Elcreator\aMount\Drivers\Adapters\GoogleDriveFiles;
+use Elcreator\aMount\Drivers\Adapters\GoogleDriveService;
 use Google\Client as GoogleClient;
 use Google\Service\Drive;
 use League\Flysystem\FilesystemAdapter;
@@ -17,6 +19,15 @@ use Masbug\Flysystem\GoogleDriveAdapter;
 final class GoogleDriveDriver extends Driver
 {
     private const TOKEN_URL = 'https://oauth2.googleapis.com/token';
+
+    /** Google's own document types and the file each is downloaded as: [extension, MIME type]. */
+    public const EXPORTS = [
+        'application/vnd.google-apps.document' => ['docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
+        'application/vnd.google-apps.spreadsheet' => ['xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
+        'application/vnd.google-apps.presentation' => ['pptx', 'application/vnd.openxmlformats-officedocument.presentationml.presentation'],
+        'application/vnd.google-apps.drawing' => ['pdf', 'application/pdf'],
+        'application/vnd.google-apps.script' => ['json', 'application/vnd.google-apps.script+json'],
+    ];
 
     public function id(): string
     {
@@ -77,6 +88,11 @@ final class GoogleDriveDriver extends Driver
         return $errors;
     }
 
+    public function exports(): array
+    {
+        return array_map(static fn (array $as) => $as[0], self::EXPORTS);
+    }
+
     protected function adapter(array $config, array $options): FilesystemAdapter
     {
         $client = new GoogleClient();
@@ -108,6 +124,6 @@ final class GoogleDriveDriver extends Driver
 
         $folder = trim((string) ($config['folder'] ?? ''), '/');
 
-        return new GoogleDriveAdapter(new Drive($client), $folder !== '' ? $folder . '/' : null, $settings);
+        return new GoogleDriveFiles(new GoogleDriveService($client), $folder !== '' ? $folder . '/' : null, $settings);
     }
 }

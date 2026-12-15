@@ -532,6 +532,7 @@ return [
     'error_wrong_site' => 'התקנה זו אינה משרתת את ":site" (היא משרתת: :domains).',
     'error_site_quota' => 'הקבצים (:incoming MB) אינם נכנסים במכסה של ":folder" (:quota MB, בשימוש :used MB).',
     'error_computer_quota' => 'הקבצים (:incoming MB) אינם נכנסים במכסה של תיקיית המחשב ":share" (:quota MB, בשימוש :used MB).',
+    'error_fetch_same_name' => 'לא הובא: קובץ או תיקייה אחרים בשם זה מגיעים לאותו מקום.',
     'error_fetch_too_many' => 'התיקייה מכילה יותר מ-:max קבצים; משכו תיקייה שבתוכה.',
     'ui_computers_title' => 'המחשבים שלי',
     'ui_computers_intro' => 'תיקיות שאתם משתפים מהמחשבים שלכם עם האפליקציה של LendSpare. בפעם הראשונה שהאתר הזה מבקש תיקייה, המחשב מבקש מכם אישור: השוו את הקוד שהוא מציג לקוד הזה.',

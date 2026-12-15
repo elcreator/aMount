@@ -532,6 +532,7 @@ return [
     'error_wrong_site' => 'Táto inštalácia neobsluhuje ":site" (obsluhuje: :domains).',
     'error_site_quota' => 'Súbory (:incoming MB) sa nezmestia do kvóty ":folder" (:quota MB, využité :used MB).',
     'error_computer_quota' => 'Súbory (:incoming MB) sa nezmestia do kvóty priečinka počítača ":share" (:quota MB, využité :used MB).',
+    'error_fetch_same_name' => 'Nestiahnuté: na to isté miesto smeruje iný súbor alebo priečinok s týmto názvom.',
     'error_fetch_too_many' => 'Priečinok obsahuje viac než :max súborov; stiahnite niektorý priečinok v ňom.',
     'ui_computers_title' => 'Moje počítače',
     'ui_computers_intro' => 'Priečinky, ktoré zdieľate zo svojich počítačov aplikáciou LendSpare. Keď si tento web prvýkrát vyžiada priečinok, počítač vás požiada o súhlas: porovnajte kód, ktorý zobrazí, s týmto.',

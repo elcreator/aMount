@@ -532,6 +532,7 @@ return [
     'error_wrong_site' => 'Esta instalação não serve ":site" (serve: :domains).',
     'error_site_quota' => 'Os ficheiros (:incoming MB) não cabem na quota de ":folder" (:quota MB, :used MB usados).',
     'error_computer_quota' => 'Os ficheiros (:incoming MB) não cabem na quota da pasta ":share" do computador (:quota MB, :used MB usados).',
+    'error_fetch_same_name' => 'Não obtido: outro ficheiro ou pasta com este nome vai para o mesmo local.',
     'error_fetch_too_many' => 'A pasta contém mais de :max ficheiros; obtenha uma pasta dentro dela.',
     'ui_computers_title' => 'Os meus computadores',
     'ui_computers_intro' => 'Pastas que partilha a partir dos seus próprios computadores com a aplicação LendSpare. Na primeira vez que este site pede uma pasta, o computador pede-lhe autorização: compare o código que ele mostra com este.',

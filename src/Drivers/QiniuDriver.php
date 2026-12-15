@@ -2,6 +2,7 @@
 
 namespace Elcreator\aMount\Drivers;
 
+use Elcreator\aMount\Drivers\Adapters\QiniuFiles;
 use League\Flysystem\FilesystemAdapter;
 use Overtrue\Flysystem\Qiniu\QiniuAdapter;
 
@@ -49,7 +50,7 @@ final class QiniuDriver extends Driver
 
     protected function adapter(array $config, array $options): FilesystemAdapter
     {
-        return new QiniuAdapter(
+        return new QiniuFiles(
             trim((string) $config['access_key']),
             trim((string) $config['secret_key']),
             trim((string) $config['bucket']),

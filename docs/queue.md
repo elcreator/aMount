@@ -16,3 +16,9 @@ That needs the usual one-line cron entry:
 
 The Mounts tab shows which queue is active and whether it looks healthy. A run whose worker died is queued again
 automatically after `limits.stale_after` seconds; every step is safe to repeat.
+
+## When something fails
+
+A failed transfer, or one that finished without some of its files, leaves one entry from the source `aMount` in the CMS
+event log, with the files and the reason for each. The task of a failed run is marked failed in the CMS task queue and in
+sTask. Files kept because the name was taken, and cancelled runs, are not logged.

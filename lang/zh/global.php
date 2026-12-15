@@ -532,6 +532,7 @@ return [
     'error_wrong_site' => '此安装不服务于 ":site"（它服务于：:domains）。',
     'error_site_quota' => '文件（:incoming MB）超出 ":folder" 的配额（:quota MB，已用 :used MB）。',
     'error_computer_quota' => '文件（:incoming MB）超出电脑文件夹 ":share" 的配额（:quota MB，已用 :used MB）。',
+    'error_fetch_same_name' => '未获取：另一个同名文件或文件夹会放到同一位置。',
     'error_fetch_too_many' => '该文件夹包含超过 :max 个文件；请获取其中的某个文件夹。',
     'ui_computers_title' => '我的电脑',
     'ui_computers_intro' => '您通过 LendSpare 应用程序从自己的电脑共享的文件夹。此网站首次请求文件夹时，电脑会请求您的许可：请将它显示的代码与此代码进行比对。',

@@ -91,8 +91,8 @@ the `evolution-cms-mcp` skill).
 | `amount.cancel` | write | `run`* |
 | `amount.delete_remote` | destructive | `file`*, `confirm`* |
 
-`*` required. Limits: `fetch` takes up to 2000 files recursively or 200 directly
-inside a folder; `browse` returns up to 500 folders; `runs` the newest 50.
+`*` required. Limits: `fetch` takes up to 2000 files and folders recursively or 200 files
+directly inside a folder; `browse` returns up to 500 folders; `runs` the newest 50.
 
 ## Examples
 
@@ -111,6 +111,16 @@ inside a folder; `browse` returns up to 500 folders; `runs` the newest 50.
 ```json
 {"name": "amount.fetch", "arguments": {"mount": "mypc", "remote": "sqlbackups/2025/08", "to": "backups", "recursive": true}}
 ```
+
+### Recreate a cloud folder tree on the site
+
+```json
+{"name": "amount.fetch", "arguments": {"mount": "google drive", "remote": "Site", "to": "assets/files/site", "recursive": true, "on_conflict": "skip"}}
+```
+
+Subfolders are recreated, empty ones included. aMount does not watch the cloud folder: when files
+are added there, repeat the same call and only the new ones are written. `not_written` in
+`amount.status` lists the rest: `kept: true` means the file was here already, anything else failed.
 
 ### Restore offloaded files
 
@@ -161,4 +171,5 @@ Fetch source images from a computer with `amount.fetch`, edit them with
 | `-32602` `wrong_site` | `site` names a domain this installation does not serve | Check the domain with the user |
 | `-32602` `quota_exceeded` / `too_many_files` | Quota or batch limit reached | Narrow the folder or free space |
 | Computer folder refused | Not approved for this site, or computer offline | Ask the user to approve it there (compare `site.code`) or start the computer |
-| Files listed as skipped in `amount.status` | Name conflict, invalid name on the target OS, quota | Read each reason; rerun with the user's choice |
+| `not_written` with `kept: false`, or a failed run | The store refused, a folder could not be made, a name this server's disk cannot hold, a quota, a Google item has no file form (a form, a map) | Read each reason; an administrator finds the same in the CMS event log |
+| `not_written` with `kept: true` in `amount.status`, or `skipped` in the answer of `fetch` | The name is taken here; for `skipped`, also a closed folder or two remote files of one name | Read each reason; rerun with the user's choice |

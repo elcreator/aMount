@@ -120,6 +120,36 @@ abstract class Driver
         return [];
     }
 
+    /**
+     * Whether a recursive listing returns every folder below with paths that can be used again.
+     * When not, {@see \Elcreator\aMount\Services\RemoteTree} lists folder by folder and builds the paths itself.
+     */
+    public function listsWholeTree(): bool
+    {
+        return true;
+    }
+
+    /**
+     * Whether an existing "file" is only the store's way to note that a folder exists.
+     *
+     * @param array<string, mixed> $config
+     */
+    public function isFolderMarker(array $config, string $path): bool
+    {
+        return false;
+    }
+
+    /**
+     * MIME types that have no bytes of their own and are downloaded as another kind of file,
+     * MIME type => extension of that file. Their size is unknown until then.
+     *
+     * @return array<string, string>
+     */
+    public function exports(): array
+    {
+        return [];
+    }
+
     /** Whether the settings can carry a public base URL the adapter cannot work out itself. */
     public function needsPublicUrl(): bool
     {

@@ -532,6 +532,7 @@ return [
     'error_wrong_site' => 'Den här installationen betjänar inte ":site" (den betjänar: :domains).',
     'error_site_quota' => 'Filerna (:incoming MB) får inte plats i kvoten för ":folder" (:quota MB, :used MB använt).',
     'error_computer_quota' => 'Filerna (:incoming MB) får inte plats i kvoten för datorns mapp ":share" (:quota MB, :used MB använt).',
+    'error_fetch_same_name' => 'Inte hämtad: en annan fil eller mapp med detta namn hamnar på samma plats.',
     'error_fetch_too_many' => 'Mappen innehåller fler än :max filer; hämta en mapp inuti den.',
     'ui_computers_title' => 'Mina datorer',
     'ui_computers_intro' => 'Mappar som du delar från dina egna datorer med LendSpare-programmet. Första gången den här webbplatsen ber om en mapp ber datorn dig om lov: jämför koden den visar med den här.',

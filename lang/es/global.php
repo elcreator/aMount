@@ -532,6 +532,7 @@ return [
     'error_wrong_site' => 'Esta instalación no sirve ":site" (sirve: :domains).',
     'error_site_quota' => 'Los archivos (:incoming MB) no caben en la cuota de ":folder" (:quota MB, :used MB usados).',
     'error_computer_quota' => 'Los archivos (:incoming MB) no caben en la cuota de la carpeta del ordenador ":share" (:quota MB, :used MB usados).',
+    'error_fetch_same_name' => 'No obtenido: otro archivo o carpeta con este nombre va al mismo lugar.',
     'error_fetch_too_many' => 'La carpeta contiene más de :max archivos; descargue una carpeta que esté dentro.',
     'ui_computers_title' => 'Mis ordenadores',
     'ui_computers_intro' => 'Carpetas que comparte desde sus propios ordenadores con la aplicación LendSpare. La primera vez que este sitio pide una carpeta, el ordenador le pide permiso: compare el código que muestra con este.',

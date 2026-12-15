@@ -532,6 +532,7 @@ return [
     'error_wrong_site' => 'Ta instalacja nie obsługuje ":site" (obsługuje: :domains).',
     'error_site_quota' => 'Pliki (:incoming MB) nie mieszczą się w limicie ":folder" (:quota MB, zajęte :used MB).',
     'error_computer_quota' => 'Pliki (:incoming MB) nie mieszczą się w limicie folderu komputera ":share" (:quota MB, zajęte :used MB).',
+    'error_fetch_same_name' => 'Nie pobrano: inny plik lub folder o tej nazwie trafia w to samo miejsce.',
     'error_fetch_too_many' => 'Folder zawiera więcej niż :max plików; pobierz folder znajdujący się w nim.',
     'ui_computers_title' => 'Moje komputery',
     'ui_computers_intro' => 'Foldery, które udostępniasz ze swoich komputerów aplikacją LendSpare. Gdy ta witryna po raz pierwszy poprosi o folder, komputer zapyta Cię o zgodę: porównaj wyświetlony kod z tym.',

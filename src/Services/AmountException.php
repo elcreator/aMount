@@ -4,6 +4,7 @@ namespace Elcreator\aMount\Services;
 
 use Elcreator\aMount\Support\Lang;
 use RuntimeException;
+use Throwable;
 
 /**
  * A refusal from the module, in the one shape every surface reports it.
@@ -25,9 +26,10 @@ class AmountException extends RuntimeException
     public function __construct(
         public readonly string $error,
         string $message,
-        public readonly int $status = 422
+        public readonly int $status = 422,
+        ?Throwable $previous = null
     ) {
-        parent::__construct($message);
+        parent::__construct($message, 0, $previous);
     }
 
     /** Translated text that is safe outside a request; see {@see Lang::get()}. */

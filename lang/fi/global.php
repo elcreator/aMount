@@ -532,6 +532,7 @@ return [
     'error_wrong_site' => 'Tämä asennus ei palvele kohdetta ":site" (se palvelee: :domains).',
     'error_site_quota' => 'Tiedostot (:incoming Mt) eivät mahdu kansion ":folder" kiintiöön (:quota Mt, käytetty :used Mt).',
     'error_computer_quota' => 'Tiedostot (:incoming Mt) eivät mahdu tietokoneen kansion ":share" kiintiöön (:quota Mt, käytetty :used Mt).',
+    'error_fetch_same_name' => 'Ei noudettu: toinen samanniminen tiedosto tai kansio menee samaan paikkaan.',
     'error_fetch_too_many' => 'Kansiossa on yli :max tiedostoa; nouda jokin sen sisällä oleva kansio.',
     'ui_computers_title' => 'Omat tietokoneet',
     'ui_computers_intro' => 'Kansiot, jotka jaat omilta tietokoneiltasi LendSpare-sovelluksella. Kun tämä sivusto pyytää kansiota ensimmäisen kerran, tietokone kysyy sinulta lupaa: vertaa sen näyttämää koodia tähän.',

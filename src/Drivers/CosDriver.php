@@ -2,6 +2,7 @@
 
 namespace Elcreator\aMount\Drivers;
 
+use Elcreator\aMount\Drivers\Adapters\CosFiles;
 use League\Flysystem\FilesystemAdapter;
 use Overtrue\Flysystem\Cos\CosAdapter;
 
@@ -47,7 +48,7 @@ final class CosDriver extends Driver
 
     protected function adapter(array $config, array $options): FilesystemAdapter
     {
-        return new CosAdapter(array_filter([
+        return new CosFiles(array_filter([
             'bucket' => trim((string) $config['bucket']),
             'app_id' => trim((string) $config['app_id']),
             'region' => trim((string) $config['region']),

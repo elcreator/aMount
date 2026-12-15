@@ -532,6 +532,7 @@ return [
     'error_wrong_site' => 'Denne installation betjener ikke ":site" (den betjener: :domains).',
     'error_site_quota' => 'Filerne (:incoming MB) passer ikke ind i kvoten for ":folder" (:quota MB, :used MB brugt).',
     'error_computer_quota' => 'Filerne (:incoming MB) passer ikke ind i kvoten for computerens mappe ":share" (:quota MB, :used MB brugt).',
+    'error_fetch_same_name' => 'Ikke hentet: en anden fil eller mappe med dette navn skal samme sted hen.',
     'error_fetch_too_many' => 'Mappen indeholder mere end :max filer; hent en mappe inde i den.',
     'ui_computers_title' => 'Mine computere',
     'ui_computers_intro' => 'Mapper, du deler fra dine egne computere med LendSpare-programmet. Første gang dette websted beder om en mappe, beder computeren dig om lov: sammenlign den kode, den viser, med denne.',

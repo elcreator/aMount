@@ -532,6 +532,7 @@ return [
     'error_wrong_site' => 'このインストールは ":site" を提供していません(提供先: :domains)。',
     'error_site_quota' => 'ファイル(:incoming MB)が ":folder" の容量上限に収まりません(:quota MB 中 :used MB 使用済み)。',
     'error_computer_quota' => 'ファイル(:incoming MB)がコンピューターのフォルダー ":share" の容量上限に収まりません(:quota MB 中 :used MB 使用済み)。',
+    'error_fetch_same_name' => '取得されませんでした。同じ名前の別のファイルまたはフォルダーが同じ場所に入ります。',
     'error_fetch_too_many' => 'このフォルダーには :max 個を超えるファイルがあります。中のフォルダーを取得してください。',
     'ui_computers_title' => 'マイコンピューター',
     'ui_computers_intro' => 'ご自身のコンピューターから LendSpare アプリケーションで共有しているフォルダー。このサイトが初めてフォルダーを要求すると、コンピューターが許可を求めます。表示されるコードをこのコードと照合してください。',

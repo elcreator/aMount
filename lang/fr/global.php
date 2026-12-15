@@ -532,6 +532,7 @@ return [
     'error_wrong_site' => 'Cette installation ne sert pas ":site" (elle sert : :domains).',
     'error_site_quota' => 'Les fichiers (:incoming Mo) ne tiennent pas dans le quota de ":folder" (:quota Mo, :used Mo utilisés).',
     'error_computer_quota' => 'Les fichiers (:incoming Mo) ne tiennent pas dans le quota du dossier ":share" de l\'ordinateur (:quota Mo, :used Mo utilisés).',
+    'error_fetch_same_name' => 'Non récupéré : un autre fichier ou dossier de ce nom va au même endroit.',
     'error_fetch_too_many' => 'Le dossier contient plus de :max fichiers ; récupérez un dossier qu\'il contient.',
     'ui_computers_title' => 'Mes ordinateurs',
     'ui_computers_intro' => 'Dossiers que vous partagez depuis vos propres ordinateurs avec l\'application LendSpare. La première fois que ce site demande un dossier, l\'ordinateur vous demande l\'autorisation : comparez le code qu\'il affiche avec celui-ci.',

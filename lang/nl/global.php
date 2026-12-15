@@ -532,6 +532,7 @@ return [
     'error_wrong_site' => 'Deze installatie bedient ":site" niet (ze bedient: :domains).',
     'error_site_quota' => 'De bestanden (:incoming MB) passen niet in het quotum van ":folder" (:quota MB, :used MB gebruikt).',
     'error_computer_quota' => 'De bestanden (:incoming MB) passen niet in het quotum van de computermap ":share" (:quota MB, :used MB gebruikt).',
+    'error_fetch_same_name' => 'Niet opgehaald: een ander bestand of een andere map met deze naam komt op dezelfde plaats.',
     'error_fetch_too_many' => 'De map bevat meer dan :max bestanden; haal een map daarbinnen op.',
     'ui_computers_title' => 'Mijn computers',
     'ui_computers_intro' => 'Mappen die u vanaf uw eigen computers deelt met de LendSpare-applicatie. De eerste keer dat deze site om een map vraagt, vraagt de computer u om toestemming: vergelijk de code die hij toont met deze.',

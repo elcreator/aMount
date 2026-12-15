@@ -532,6 +532,7 @@ return [
     'error_wrong_site' => 'This installation does not serve ":site" (it serves: :domains).',
     'error_site_quota' => 'The files (:incoming MB) do not fit the quota of ":folder" (:quota MB, :used MB used).',
     'error_computer_quota' => 'The files (:incoming MB) do not fit the quota of the computer\'s folder ":share" (:quota MB, :used MB used).',
+    'error_fetch_same_name' => 'Not fetched: another file or folder of this name goes to the same place.',
     'error_fetch_too_many' => 'The folder holds more than :max files; fetch a folder inside it.',
     'ui_computers_title' => 'My computers',
     'ui_computers_intro' => 'Folders you share from your own computers with the LendSpare application. The first time this site asks for a folder, the computer asks you to allow it: compare the code it shows with this one.',

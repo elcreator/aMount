@@ -532,6 +532,7 @@ return [
     'error_wrong_site' => 'Tato instalace neobsluhuje ":site" (obsluhuje: :domains).',
     'error_site_quota' => 'Soubory (:incoming MB) se nevejdou do kvóty ":folder" (:quota MB, využito :used MB).',
     'error_computer_quota' => 'Soubory (:incoming MB) se nevejdou do kvóty složky počítače ":share" (:quota MB, využito :used MB).',
+    'error_fetch_same_name' => 'Nestaženo: na stejné místo směřuje jiný soubor nebo složka s tímto názvem.',
     'error_fetch_too_many' => 'Složka obsahuje více než :max souborů; stáhněte některou složku uvnitř.',
     'ui_computers_title' => 'Moje počítače',
     'ui_computers_intro' => 'Složky, které sdílíte ze svých počítačů aplikací LendSpare. Když si tento web poprvé vyžádá složku, počítač vás požádá o svolení: porovnejte kód, který zobrazí, s tímto.',

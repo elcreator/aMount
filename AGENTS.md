@@ -43,6 +43,18 @@ ci/ .github/                 builds a full CMS with the plugin inside (Docker), 
 - **What PHP itself may do on disk is `Support\Disk`** (`readable()`/`writable()`), apart from what the manager may
   (`Scope`). Transfers ask it up front (`Transfer::destination()`, `Delivery::deliver()`) and per file in the worker,
   always after the `Scope` check. Tests run as root, where every chmod passes: fake it with `Disk::$probe`.
+  Folders are made only by `Disk::makeFolder()` (mode from the CMS settings, the umask undone, the parent's group bits
+  kept), in the site through `Services\SiteFolder`.
+- **Listing a remote folder = `Services\RemoteTree`**, never `listContents()` with path arithmetic: stores return the
+  folder itself, neighbours of a bare prefix, markers as files and paths with the server's prefix. Where an adapter
+  hides a refusal or an empty folder, a subclass in `src/Drivers/Adapters/` corrects it: a listing must throw rather than
+  look empty, or a fetch reports success with files missing. `Driver::listsWholeTree()/isFolderMarker()/exports()` carry
+  the differences. `AdapterListingTest` skips the stores whose package is absent, so in CI only SFTP runs; install the
+  others in the test core when changing them.
+- **Failures go to the CMS event log through `Support\EventLog`**: once per run, when the final state is written
+  (`Runs::advance()` returned true). The text is HTML there and quotes remote names, so it is escaped. Reasons pass
+  `Support\Reason::of()` (no stack traces, no server paths) and `Mounts::redact()`. `SyncHandler` throws for a failed
+  run, after which the CMS task is `failed` too. A download where everything was already here is `done`.
 - **`/local/check` must not reveal existence outside the manager's root**: it runs `denyFile()` (no filesystem probing)
   first, and only then asks whether the path exists.
 - **A stranger's personal mount is "not found", never "forbidden"** (and not even an administrator opens it);

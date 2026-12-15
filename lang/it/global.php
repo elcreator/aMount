@@ -532,6 +532,7 @@ return [
     'error_wrong_site' => 'Questa installazione non serve ":site" (serve: :domains).',
     'error_site_quota' => 'I file (:incoming MB) non rientrano nella quota di ":folder" (:quota MB, :used MB usati).',
     'error_computer_quota' => 'I file (:incoming MB) non rientrano nella quota della cartella ":share" del computer (:quota MB, :used MB usati).',
+    'error_fetch_same_name' => 'Non recuperato: un altro file o cartella con questo nome va nella stessa posizione.',
     'error_fetch_too_many' => 'La cartella contiene più di :max file; preleva una cartella al suo interno.',
     'ui_computers_title' => 'I miei computer',
     'ui_computers_intro' => 'Cartelle che condividi dai tuoi computer con l\'applicazione LendSpare. La prima volta che questo sito chiede una cartella, il computer ti chiede il permesso: confronta il codice che mostra con questo.',

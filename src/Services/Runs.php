@@ -9,8 +9,10 @@ use Elcreator\aMount\Models\Rule;
 use Elcreator\aMount\Models\Run;
 use Elcreator\aMount\Queue\Dispatcher;
 use Elcreator\aMount\Support\Config;
+use Elcreator\aMount\Support\EventLog;
 use Elcreator\aMount\Support\Paths;
 use Elcreator\aMount\Support\Principal;
+use Elcreator\aMount\Support\Reason;
 use Elcreator\aMount\Support\Scope;
 use RuntimeException;
 use Throwable;
@@ -82,7 +84,8 @@ class Runs
      * a worker log. The worker validates again when it gets there.
      *
      * @param int[] $entryIds
-     * @param array{to?: ?string, overwrite?: bool, delete_remote?: bool, allow_code?: bool} $options
+     * @param array{to?: ?string, overwrite?: bool, delete_remote?: bool, allow_code?: bool, folders?: string[], rule?: Rule} $options
+     *        `folders` are site folders to make even when nothing goes into them; with no file at all, `rule` says whose run it is
      *
      * @throws RuntimeException
      */
@@ -94,7 +97,9 @@ class Runs
 
         $ids = array_values(array_unique(array_filter(array_map('intval', $entryIds))));
 
-        if ($ids === []) {
+        $folders = array_values((array) ($options['folders'] ?? []));
+
+        if ($ids === [] && $folders === []) {
             throw new RuntimeException('Nothing to download.');
         }
 
@@ -112,11 +117,11 @@ class Runs
 
         $ruleIds = $entries->pluck('rule_id')->unique();
 
-        if ($ruleIds->count() !== 1) {
+        if ($ruleIds->count() > 1) {
             throw new RuntimeException('Files of different rules cannot be downloaded together.');
         }
 
-        $rule = Rule::query()->find($ruleIds->first());
+        $rule = $ruleIds->isEmpty() ? ($options['rule'] ?? null) : Rule::query()->find($ruleIds->first());
         $mount = $rule === null ? null : Mount::query()->find($rule->mount_id);
 
         if ($rule === null || $mount === null) {
@@ -165,6 +170,7 @@ class Runs
             'status' => Run::QUEUED,
             'payload_json' => [
                 'entries' => $ids,
+                'folders' => $folders,
                 'to' => $to,
                 'overwrite' => $overwrite,
                 'on_conflict' => $onConflict,
@@ -280,7 +286,9 @@ class Runs
                 continue;
             }
 
-            static::advance($run, ['status' => Run::FAILED, 'message' => 'The measurement stalled: no progress was reported.', 'current_file' => null, 'finished_at' => now()]);
+            if (static::advance($run, ['status' => Run::FAILED, 'message' => 'The measurement stalled: no progress was reported.', 'current_file' => null, 'finished_at' => now()])) {
+                EventLog::run($run);
+            }
             $healed++;
         }
 
@@ -331,7 +339,10 @@ class Runs
             try {
                 Dispatcher::dispatch($run);
             } catch (Throwable $e) {
-                static::advance($run, ['status' => Run::FAILED, 'message' => mb_substr($e->getMessage(), 0, 500), 'finished_at' => now()]);
+                if (static::advance($run, ['status' => Run::FAILED, 'message' => mb_substr(Reason::of($e), 0, 500), 'finished_at' => now()])) {
+                    EventLog::run($run);
+                }
+
                 continue;
             }
 
@@ -372,6 +383,7 @@ class Runs
                     // The owner lost access, the mount is gone, or the queue is
                     // unavailable. Try again after the interval, not every minute.
                     static::postpone($rule);
+                    EventLog::refused('The scheduled rule "' . $rule->name . '" could not start', Reason::of($e), $rule->mount);
                     $skipped++;
                 }
             }
@@ -497,7 +509,9 @@ class Runs
         try {
             Dispatcher::dispatch($run);
         } catch (Throwable $e) {
-            static::advance($run, ['status' => Run::FAILED, 'message' => mb_substr($e->getMessage(), 0, 500), 'finished_at' => now()]);
+            if (static::advance($run, ['status' => Run::FAILED, 'message' => mb_substr(Reason::of($e), 0, 500), 'finished_at' => now()])) {
+                EventLog::run($run);
+            }
 
             throw new RuntimeException($e->getMessage(), 0, $e);
         }
