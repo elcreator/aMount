@@ -16,7 +16,23 @@ use Elcreator\aMount\Services\Delivery;
  * protocol wiring is pinned by reading the sources.
  */
 
-beforeEach(fn () => amountReset());
+/** eMCP allowing destructive calls; McpCodeGateTest covers the refusals. */
+final class FakeDestructiveGate
+{
+    public static function destructiveAllowed(): bool
+    {
+        return true;
+    }
+}
+
+beforeEach(function () {
+    amountReset();
+    Operations::$callGate = FakeDestructiveGate::class;
+});
+
+afterEach(function () {
+    Operations::$callGate = '\\EvolutionCMS\\eMCP\\Support\\CallPermissions';
+});
 
 /** What AmountTool::handle does, minus the protocol: identity from the "session", then the operation. */
 function amountMcp(int $sessionUser, string $operation, array $args = []): array
@@ -252,8 +268,15 @@ test('every tool that changes anything carries the eMCP write marker, and no rea
     $writes = ['DeliverTool', 'FetchTool', 'RecallTool', 'CancelTool', 'DeleteRemoteTool'];
 
     foreach (amountMcpSources() as $class => $code) {
-        $marked = str_contains($code, 'implements WritesSite') && str_contains($code, 'EvolutionCMS\eMCP\Contracts\WritesSite');
+        $marked = preg_match('/ implements (DestructiveSite, )?WritesSite\b/', $code) === 1 && str_contains($code, 'EvolutionCMS\eMCP\Contracts\WritesSite');
         expect($marked)->toBe(in_array($class, $writes, true), $class);
+    }
+});
+
+test('the tool that only deletes carries the eMCP destructive marker, and no other does', function () {
+    foreach (amountMcpSources() as $class => $code) {
+        $marked = str_contains($code, 'implements DestructiveSite') && str_contains($code, 'EvolutionCMS\eMCP\Contracts\DestructiveSite');
+        expect($marked)->toBe($class === 'DeleteRemoteTool', $class);
     }
 });
 

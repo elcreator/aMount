@@ -24,7 +24,8 @@ use EvolutionCMS\eMCP\Contracts\ToolProvider as Contract;
  *
  * Every tool is one call on {@see \Elcreator\aMount\Services\Delivery} for the
  * token owner, so an agent gets exactly what that manager gets on the page.
- * The tools that change anything implement eMCP's WritesSite marker; the
+ * The tools that change anything implement eMCP's WritesSite marker, and the
+ * one that only deletes, DestructiveSite; the
  * read-only ones (mounts, browse, status, runs, rules, files, measure) need
  * only the read/call scopes.
  */
