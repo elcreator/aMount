@@ -280,6 +280,30 @@ test('the tool that only deletes carries the eMCP destructive marker, and no oth
     }
 });
 
+test('eMCP hides the tools from managers without the amount permission', function () {
+    $base = (string) file_get_contents(dirname(__DIR__, 2) . '/src/Mcp/AmountTool.php');
+
+    expect($base)->toContain('use EvolutionCMS\eMCP\Contracts\RequiresPermission;')
+        ->toContain('extends Tool implements RequiresPermission')
+        ->toMatch("/function permission\(\): string\|array\s+\{\s+return 'amount';/");
+
+    foreach (amountMcpSources() as $class => $code) {
+        expect($code)->toContain('extends AmountTool')->not->toContain('function permission');
+    }
+});
+
+test('the tools that only read say so, and no other does', function () {
+    // MeasureTool starts a background run: harmless, but not a read.
+    $reads = ['MountsTool', 'BrowseTool', 'RulesTool', 'FilesTool', 'RunsTool', 'StatusTool', 'ComputersTool'];
+
+    foreach (amountMcpSources() as $class => $code) {
+        $hinted = str_contains($code, "\n#[IsReadOnly]\n") && str_contains($code, 'use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;');
+        expect($hinted)->toBe(in_array($class, $reads, true), $class);
+    }
+
+    expect(amountMcpSources()['MeasureTool'])->toContain("\n#[IsDestructive(false)]\n");
+});
+
 test('no tool takes a user from the agent, and identity comes from the manager session only', function () {
     foreach (amountMcpSources() as $class => $code) {
         expect($code)->not->toMatch('/[\'"](user|user_id|owner|owner_id|actor)[\'"]\s*=>/', $class);

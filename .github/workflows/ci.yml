@@ -148,8 +148,6 @@ jobs:
 
   # The agent-facing half: eMCP's reusable Extra workflow installs this commit
   # and eMCP into a fresh CMS and fails unless every aMount tool is listed.
-  # amount.delete_remote is destructive: eMCP lists it only while destructive
-  # tools are on, and they are off there.
   emcp:
     name: eMCP integration
     needs: settings
@@ -161,4 +159,4 @@ jobs:
       expected_tools: >-
         amount.mounts amount.browse amount.rules amount.files amount.runs
         amount.status amount.measure amount.deliver amount.fetch amount.recall
-        amount.cancel amount.computers
+        amount.cancel amount.computers amount.delete_remote

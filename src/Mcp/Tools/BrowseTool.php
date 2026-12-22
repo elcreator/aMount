@@ -8,8 +8,10 @@ use Elcreator\aMount\Services\Delivery;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Attributes\Name;
+use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
 #[Name('amount.browse')]
+#[IsReadOnly]
 #[Description('Read-only. List the remote sub-folders (at most 500, by name) of a folder on a mount, e.g. to answer "what is in my Google Drive folder X" or to pick a destination. Paths are relative to the mount as the manager sees it. Returns {path, folders:[{name, path}]}; pass a folder\'s `path` back as `path` to go deeper. Files are listed with amount.files (offloaded ones) or fetched with amount.fetch.')]
 class BrowseTool extends AmountTool
 {

@@ -8,8 +8,10 @@ use Elcreator\aMount\Services\Delivery;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Attributes\Name;
+use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
 #[Name('amount.status')]
+#[IsReadOnly]
 #[Description('Read-only. Progress of ONE run started by amount.deliver, amount.fetch, amount.recall or amount.measure: status (queued/scanning/uploading/done/failed/cancelled), finished, percent, files and bytes done/total, current_file, message and, for a finished measurement, `usage`. This is the way to poll long operations; repeat every few seconds until `finished` is true. Only runs the manager started or owns are visible.')]
 class StatusTool extends AmountTool
 {

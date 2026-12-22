@@ -8,8 +8,10 @@ use Elcreator\aMount\Services\Delivery;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Attributes\Name;
+use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
 #[Name('amount.runs')]
+#[IsReadOnly]
 #[Description('Read-only. The newest runs (at most 50, newest first) the manager started or owns, each shaped like amount.status. Use active=true for "what is running now", or `rule` (uuid from amount.rules) for one rule\'s history. Find a forgotten run uuid here.')]
 class RunsTool extends AmountTool
 {
