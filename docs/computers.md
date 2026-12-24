@@ -26,9 +26,9 @@ access, and **this site's code**.
   `computers.public_url`), the owner's own relay (`relay_url`, `mesh-daemon --relay`), else the
   gateway's relay.
 - **Conflicts**: an existing file is kept unless replacing is allowed - for an agent, only when
-  eMCP allows destructive tools for the call (`on_conflict=newer`; asking for it without that
-  permission is refused); on the computer, only when its folder setting or its person agrees. A
-  newer file replaces an older one, never the reverse. Every file not written is listed with its
+  eMCP allows destructive tools for the call (asking for it without that permission is refused;
+  what `on_conflict` can be is in [mcp.md](mcp.md)); on the computer, only when its folder setting or its person agrees. A
+  newer file replaces an older one, never the reverse, unless a download asks for `overwrite`. Every file not written is listed with its
   reason in the run (`amount.status`): a name this server cannot hold (`CON`, two names that
   differ only in case on Windows/macOS), a conflict, a quota.
 - **Quotas, both sides**: the computer's folders have quotas (shown, checked before an upload);

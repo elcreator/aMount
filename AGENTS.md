@@ -109,10 +109,10 @@ ci/ .github/                 builds a full CMS with the plugin inside (Docker), 
   **latest** answer: never depend on an interim one ("asking", "ready"). Writes are atomic on
   the computer, so `Driver::writesAtomically()` stops the syncer from deleting after a refused
   write (that would delete the person's newer file). Conflict policy: `on_conflict` on rules and
-  on download runs (`skip|newer`; `null` keeps the old refuse-up-front behaviour of `overwrite`),
+  on download runs (`Transfer::STRATEGIES`: also `overwrite` and `rename`; `null` refuses up front with `NamesTaken`),
   decided per file in `Transfer::destination()`, with `TransferConflict` for the deliberate
   "not written" (kept, name not allowed, case twin, quota) - always in the per-file result.
-  `Operations::conflictPolicy()` ties MCP calls to eMCP's `CallPermissions::destructiveAllowed()`.
+  `Operations::conflictPolicy()` (deliver) and `siteConflictPolicy()` (fetch, recall) tie MCP calls to eMCP's `CallPermissions::destructiveAllowed()`.
   `LocalMailbox` is the only public endpoint aMount answers besides served files: tokens are
   random, live only while this site's own transfer holds them, and anything else is 404.
   The other public stop is `ConnectReturn` (`/amount/lendspare-return`): the way back from

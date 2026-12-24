@@ -1,7 +1,7 @@
 {
   "name": "amount",
   "displayName": "aMount for Evolution CMS",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Skill for moving files between an Evolution CMS site and Google Drive, Dropbox, S3 or the user's own computer through aMount's amount.* eMCP tools.",
   "author": {
     "name": "Artur Kyryliuk",

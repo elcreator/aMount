@@ -279,3 +279,102 @@ test('every tool documents its parameters and names itself', function () {
         }
     }
 });
+
+/** A fetch of `pack` (a.txt, b.txt) into assets/files/in, where a.txt is already taken. */
+function amountTakenName(): Mount
+{
+    amountUser(2);
+    $mount = amountMount(2, [], 'Drive');
+    amountEnsureDir(amountRemoteRoot($mount) . '/pack');
+    file_put_contents(amountRemoteRoot($mount) . '/pack/a.txt', 'remote a');
+    file_put_contents(amountRemoteRoot($mount) . '/pack/b.txt', 'remote b');
+    amountSite(['assets/files/in/a.txt' => 'local a']);
+
+    return $mount;
+}
+
+/** @return array<string, string> */
+function amountFolder(string $path): array
+{
+    $files = [];
+    foreach (array_diff(scandir(amountSitePath($path)), ['.', '..']) as $name) {
+        $files[$name] = file_get_contents(amountSitePath($path) . '/' . $name);
+    }
+
+    return $files;
+}
+
+it('refuses a fetch over a taken name before writing anything, and tells the agent how to choose', function () {
+    $mount = amountTakenName();
+    $error = amountMcpError(2, 'fetch', ['mount' => $mount->uuid, 'remote' => 'pack', 'to' => 'assets/files/in']);
+
+    expect($error?->error)->toBe('conflict')
+        ->and($error->getMessage())->toContain('"a.txt"', 'on_conflict', '"rename"', '"skip"', '"newer"', '"overwrite"')
+        // eMCP does not allow destructive tools here: the agent is told which values will work
+        ->and($error->getMessage())->toContain('only "rename" and "skip"')
+        ->and($error->getMessage())->not->toContain('b.txt')
+        ->and(amountFolder('assets/files/in'))->toBe(['a.txt' => 'local a'])
+        ->and(Run::query()->count())->toBe(0);
+});
+
+it('needs no strategy while every name is free', function () {
+    $mount = amountTakenName();
+    $run = amountMcp(2, 'fetch', ['mount' => $mount->uuid, 'remote' => 'pack', 'to' => 'assets/files/free']);
+    amountDrive(Run::query()->where('uuid', $run['run'])->firstOrFail());
+
+    expect(amountFolder('assets/files/free'))->toBe(['a.txt' => 'remote a', 'b.txt' => 'remote b']);
+});
+
+it('stores a file with a taken name under a free one when asked to rename, and says which', function () {
+    $mount = amountTakenName();
+    $run = amountMcp(2, 'fetch', ['mount' => $mount->uuid, 'remote' => 'pack', 'to' => 'assets/files/in', 'on_conflict' => 'rename']);
+    amountDrive(Run::query()->where('uuid', $run['run'])->firstOrFail());
+    $status = amountMcp(2, 'status', ['run' => $run['run']]);
+
+    expect(amountFolder('assets/files/in'))->toBe(['a(1).txt' => 'remote a', 'a.txt' => 'local a', 'b.txt' => 'remote b'])
+        ->and($status['renamed'])->toBe([['path' => 'assets/files/in/a.txt', 'stored_as' => 'a(1).txt']])
+        ->and($status)->not->toHaveKey('not_written');
+});
+
+it('keeps the file already here on skip', function () {
+    $mount = amountTakenName();
+    $run = amountMcp(2, 'fetch', ['mount' => $mount->uuid, 'remote' => 'pack', 'to' => 'assets/files/in', 'on_conflict' => 'skip']);
+    amountDrive(Run::query()->where('uuid', $run['run'])->firstOrFail());
+
+    expect(amountFolder('assets/files/in'))->toBe(['a.txt' => 'local a', 'b.txt' => 'remote b']);
+});
+
+it('replaces only with the destructive permission, whatever the age of the files', function () {
+    $mount = amountTakenName();
+    touch(amountSitePath('assets/files/in/a.txt'), time() + 3600); // newer than the remote one
+    $args = ['mount' => $mount->uuid, 'remote' => 'pack', 'to' => 'assets/files/in', 'on_conflict' => 'overwrite'];
+
+    expect(amountMcpError(2, 'fetch', $args)?->error)->toBe('destructive_denied')
+        ->and(amountMcpError(2, 'fetch', $args)->getMessage())->toContain('"rename" or "skip"');
+
+    $gate = Operations::$callGate;
+    Operations::$callGate = AmountDestructiveGate::class;
+    try {
+        $run = amountMcp(2, 'fetch', $args);
+    } finally {
+        Operations::$callGate = $gate;
+    }
+    amountDrive(Run::query()->where('uuid', $run['run'])->firstOrFail());
+
+    expect(amountFolder('assets/files/in'))->toBe(['a.txt' => 'remote a', 'b.txt' => 'remote b']);
+});
+
+final class AmountDestructiveGate
+{
+    public static function destructiveAllowed(): bool
+    {
+        return true;
+    }
+}
+
+it('names the values when on_conflict is not one of them', function () {
+    $mount = amountTakenName();
+
+    expect(amountMcpError(2, 'fetch', ['mount' => $mount->uuid, 'remote' => 'pack', 'to' => 'assets/files/in', 'on_conflict' => 'replace'])->errors['on_conflict'])
+        ->toContain('"rename", "skip", "newer" or "overwrite"');
+});

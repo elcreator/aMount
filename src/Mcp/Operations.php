@@ -4,6 +4,8 @@ namespace Elcreator\aMount\Mcp;
 
 use Elcreator\aMount\Services\AmountException;
 use Elcreator\aMount\Services\Delivery;
+use Elcreator\aMount\Services\NamesTaken;
+use Elcreator\aMount\Services\Transfer;
 
 /**
  * What every MCP tool does, as plain functions over {@see Delivery}.
@@ -56,14 +58,15 @@ final class Operations
     public static function fetch(Delivery $d, array $a): array
     {
         self::checkSite($a);
+        $onConflict = self::siteConflictPolicy($a);
 
-        return $d->fetch(
+        return self::sayingHowToResolve(static fn () => $d->fetch(
             self::required($a, 'mount'),
             self::required($a, 'remote'),
             self::required($a, 'to'),
-            ['on_conflict' => self::conflictPolicy($a), 'recursive' => self::flag($a, 'recursive'),
+            ['on_conflict' => $onConflict, 'recursive' => self::flag($a, 'recursive'),
                 'delete_remote' => self::destructiveFlag($a, 'delete_remote'), 'origin' => 'mcp', 'allow_code' => self::codeAllowed()]
-        );
+        ));
     }
 
     /** @param array<string, mixed> $a */
@@ -73,7 +76,60 @@ final class Operations
     }
 
     /**
-     * What happens when a name is already taken at the other end, for this call. Replacing a
+     * What a download into the site does with a name already taken here ({@see Transfer::STRATEGIES}),
+     * or null when the agent did not say: then nothing is written if any name is taken, and the
+     * refusal tells it how to choose ({@see sayingHowToResolve()}). `newer` and `overwrite` replace
+     * files, so they need eMCP's destructive permission.
+     *
+     * @param array<string, mixed> $a
+     */
+    public static function siteConflictPolicy(array $a): ?string
+    {
+        $asked = self::text($a, 'on_conflict');
+        $asked = $asked === '' && self::flag($a, 'overwrite') ? 'overwrite' : $asked;
+
+        if ($asked === '') {
+            return null;
+        }
+
+        if (!in_array($asked, Transfer::STRATEGIES, true)) {
+            throw AmountException::fields(['on_conflict' => AmountException::text('aMount::global.error_on_conflict_site')]);
+        }
+
+        if (in_array($asked, ['newer', 'overwrite'], true) && !self::destructiveAllowed()) {
+            throw new AmountException('destructive_denied', AmountException::text('aMount::global.error_replace_denied', ['strategy' => $asked]), 403);
+        }
+
+        return $asked;
+    }
+
+    /**
+     * Runs a download; when it is refused because names are taken, says which and which
+     * `on_conflict` values this call may use.
+     *
+     * @param callable(): array<string, mixed> $download
+     */
+    private static function sayingHowToResolve(callable $download): array
+    {
+        try {
+            return $download();
+        } catch (AmountException $e) {
+            if (!$e->getPrevious() instanceof NamesTaken) {
+                throw $e;
+            }
+
+            $message = AmountException::text('aMount::global.error_names_taken', ['files' => $e->getMessage()]);
+
+            if (!self::destructiveAllowed()) {
+                $message .= ' ' . AmountException::text('aMount::global.error_names_taken_keep');
+            }
+
+            throw new AmountException('conflict', $message, 409, $e);
+        }
+    }
+
+    /**
+     * What a delivery does when a name is already taken at the other end, for this call. Replacing a
      * file is destructive, so it follows eMCP's destructive permission
      * (`CallPermissions::destructiveAllowed()`): allowed, a newer file replaces an older one
      * (never the reverse); not allowed, the existing file is kept and the result says so. An
@@ -228,8 +284,10 @@ final class Operations
     {
         $ids = is_array($a['files'] ?? null) ? $a['files'] : [];
 
-        return $d->recall($ids, self::text($a, 'to') ?: null, self::destructiveFlag($a, 'overwrite'),
-            self::destructiveFlag($a, 'delete_remote'), self::codeAllowed());
+        $onConflict = self::siteConflictPolicy($a);
+
+        return self::sayingHowToResolve(static fn () => $d->recall($ids, self::text($a, 'to') ?: null, false,
+            self::destructiveFlag($a, 'delete_remote'), self::codeAllowed(), $onConflict));
     }
 
     /** @param array<string, mixed> $a */

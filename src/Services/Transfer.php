@@ -56,6 +56,12 @@ final class Transfer
     /** destination(): check everything but an existing file - that is decided per file while the run works. */
     public const LATER = 'later';
 
+    /**
+     * What a download may do with a name already taken here, decided per file: keep the file,
+     * replace an older one, replace any, or store the new file under a free name (`a(1).txt`).
+     */
+    public const STRATEGIES = ['skip', 'newer', 'overwrite', 'rename'];
+
     /** Windows device names: `CON`, `con.txt`, `LPT1.tar.gz` cannot be created there. */
     private const WINDOWS_DEVICES = ['con', 'prn', 'aux', 'nul', 'com0', 'com1', 'com2', 'com3', 'com4', 'com5', 'com6', 'com7', 'com8',
         'com9', 'lpt0', 'lpt1', 'lpt2', 'lpt3', 'lpt4', 'lpt5', 'lpt6', 'lpt7', 'lpt8', 'lpt9'];
@@ -224,6 +230,16 @@ final class Transfer
             throw new DiskException('The site cannot write into "' . $folder . '": the web server has no write permission there.');
         }
 
+        // Only now is the folder's contents looked at; the new name passes the rules of the asked one.
+        if ($overwrite === 'rename') {
+            $name = static::freeName($directory, $name);
+            $target = rtrim($directory, '/') . '/' . $name;
+
+            if (($reason = $scope->denyFile($target)) !== null) {
+                throw new RuntimeException('"' . $name . '" in "' . $folder . '" is not available to you (' . $reason . ').');
+            }
+        }
+
         if (is_link($target) || is_dir($target)) {
             throw new RuntimeException('"' . $name . '" cannot be written: a link or folder is in the way.');
         }
@@ -258,6 +274,21 @@ final class Transfer
         }
 
         return static::replaceable($target, $name, $folder);
+    }
+
+    /** `$name`, or the first of `name(1).ext`, `name(2).ext`... nobody has taken (as the CMS file browser numbers uploads). */
+    public static function freeName(string $directory, string $name): string
+    {
+        $directory = rtrim($directory, '/');
+        $extension = pathinfo($name, PATHINFO_EXTENSION);
+        $stem = $extension === '' ? $name : substr($name, 0, -strlen($extension) - 1);
+        $free = $name;
+
+        for ($i = 1; file_exists($directory . '/' . $free) || is_link($directory . '/' . $free) || static::caseTwin($directory, $free) !== null; $i++) {
+            $free = $stem . '(' . $i . ')' . ($extension === '' ? '' : '.' . $extension);
+        }
+
+        return $free;
     }
 
     /** The nearest folder that exists, the given one included. */
@@ -376,7 +407,7 @@ final class Transfer
         $ids = array_values(array_map('intval', (array) ($payload['entries'] ?? [])));
         $results = (array) ($payload['results'] ?? []);
         $to = isset($payload['to']) && $payload['to'] !== '' ? (string) $payload['to'] : null;
-        $overwrite = in_array($payload['on_conflict'] ?? null, ['skip', 'newer'], true) ? (string) $payload['on_conflict'] : !empty($payload['overwrite']);
+        $overwrite = in_array($payload['on_conflict'] ?? null, self::STRATEGIES, true) ? (string) $payload['on_conflict'] : !empty($payload['overwrite']);
         $deleteRemote = !empty($payload['delete_remote']);
         $quota = isset($payload['quota']) ? (int) $payload['quota'] : null;
         $allowCode = (bool) ($payload['allow_code'] ?? true);
@@ -552,7 +583,7 @@ final class Transfer
         $file = (string) $entry->local_path;
         $sized = $exports === [] || !isset($exports[$this->fs->mimeType($entry->remote_path)]);
 
-        static::download($this->fs, $entry->remote_path, $target, (int) $entry->mtime, $overwrite, function (int $chunk) use (&$read, &$lastBeat, $base, $file): bool {
+        static::download($this->fs, $entry->remote_path, $target, (int) $entry->mtime, $overwrite !== 'rename' && (bool) $overwrite, function (int $chunk) use (&$read, &$lastBeat, $base, $file): bool {
             $read += $chunk;
 
             if (microtime(true) - $lastBeat < $this->heartbeatEvery) {
@@ -571,6 +602,9 @@ final class Transfer
         \Elcreator\aMount\Computer\Client::$destination = null;
 
         $result = ['ok' => true];
+        if ($overwrite === 'rename' && basename($target) !== basename($file)) {
+            $result += ['path' => $file, 'stored_as' => basename($target)];
+        }
         $update = $sized ? [] : ['size' => (int) @filesize($target)];
 
         if (rtrim($target, '/') === rtrim(Paths::absolute($entry->local_path), '/')) {

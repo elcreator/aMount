@@ -147,9 +147,10 @@ class Runs
         $to = $options['to'] ?? null;
         $to = ($to === null || trim((string) $to) === '') ? null : (string) $to;
         $overwrite = !empty($options['overwrite']);
-        // skip | newer: a name already taken here is decided per file while the run works (and
-        // said in its result), instead of refusing the whole download up front.
-        $onConflict = in_array($options['on_conflict'] ?? null, ['skip', 'newer'], true) ? $options['on_conflict'] : null;
+        // A strategy: a name already taken here is decided per file while the run works (and said
+        // in its result), instead of refusing the whole download up front.
+        $onConflict = in_array($options['on_conflict'] ?? null, Transfer::STRATEGIES, true) ? $options['on_conflict'] : null;
+        $taken = [];
         $scope = Scope::for($principal);
         // Decided by the caller at call time and kept with the run: the worker has no request.
         $allowCode = (bool) ($options['allow_code'] ?? true);
@@ -160,7 +161,15 @@ class Runs
             }
 
             // Throws a plain-English reason when the destination is not allowed.
-            Transfer::destination($scope, $entry, $to, $onConflict !== null ? Transfer::LATER : $overwrite, $allowCode);
+            $target = Transfer::destination($scope, $entry, $to, $onConflict !== null || !$overwrite ? Transfer::LATER : true, $allowCode);
+
+            if ($onConflict === null && !$overwrite && file_exists($target)) {
+                $taken[] = basename($target);
+            }
+        }
+
+        if ($taken !== []) {
+            throw new NamesTaken($taken);
         }
 
         $run = Run::query()->create([

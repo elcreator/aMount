@@ -281,10 +281,11 @@ final class Delivery
      * mount access, visible destination, no executables, no overwrite unless asked.
      *
      * @param int[] $entryIds
+     * @param string|null $onConflict one of {@see Transfer::STRATEGIES}; null = a taken name refuses the call, unless `$overwrite`
      * @return array{run:string, files:int, to:?string}
      * @throws AmountException
      */
-    public function recall(array $entryIds, ?string $to = null, bool $overwrite = false, bool $deleteRemote = false, bool $allowCode = true): array
+    public function recall(array $entryIds, ?string $to = null, bool $overwrite = false, bool $deleteRemote = false, bool $allowCode = true, ?string $onConflict = null): array
     {
         $this->actor->authorize();
 
@@ -312,11 +313,12 @@ final class Delivery
             $run = (new Runs())->recall($ids, $this->actor->userId(), [
                 'to' => $folder,
                 'overwrite' => $overwrite,
+                'on_conflict' => $onConflict,
                 'delete_remote' => $deleteRemote,
                 'allow_code' => $allowCode,
             ]);
         } catch (RuntimeException $e) {
-            throw new AmountException('run_refused', $e->getMessage(), 409);
+            throw new AmountException('run_refused', $e->getMessage(), 409, $e);
         }
 
         return ['run' => $run->uuid, 'files' => count($ids), 'to' => $to];
@@ -373,7 +375,7 @@ final class Delivery
      * registered on the fly, then restored through the ordinary download run with all its checks
      * (visible folder, no executables, no overwrite unless asked).
      *
-     * Asking again fetches what is new: pass `on_conflict` => `skip` or `newer`, or the call is
+     * Asking again fetches what is new: pass `on_conflict` ({@see Transfer::STRATEGIES}), or the call is
      * refused at the first file that is here already. A failure is also written to the CMS event log.
      *
      * @param array{recursive?:bool, on_conflict?:string, overwrite?:bool, delete_remote?:bool, origin?:string, allow_code?:bool} $options
@@ -491,7 +493,7 @@ final class Delivery
             $run = (new Runs())->recall($ids, $this->actor->userId(), [
                 'to' => $to,
                 'overwrite' => !empty($options['overwrite']),
-                'on_conflict' => in_array($onConflict, ['skip', 'newer'], true) ? $onConflict : null,
+                'on_conflict' => in_array($onConflict, Transfer::STRATEGIES, true) ? $onConflict : null,
                 'quota' => $quota,
                 'delete_remote' => !empty($options['delete_remote']),
                 'allow_code' => (bool) ($options['allow_code'] ?? true),
@@ -708,6 +710,12 @@ final class Delivery
         $payload = is_array($run->payload_json) ? $run->payload_json : [];
 
         $problems = $run->isDownload() ? $run->notWritten() : [];
+        $renamed = [];
+        foreach ((array) ($payload['results'] ?? []) as $result) {
+            if (isset($result['stored_as'])) {
+                $renamed[] = ['path' => (string) $result['path'], 'stored_as' => (string) $result['stored_as']];
+            }
+        }
 
         return array_filter([
             'run' => $run->uuid,
@@ -729,6 +737,9 @@ final class Delivery
             // Files and folders a download did not write; `kept` ones were here already and left alone.
             'not_written' => $problems === [] ? null : array_slice($problems, 0, self::SKIPPED_LISTED),
             'not_written_total' => $problems === [] ? null : count($problems),
+            // Files stored under another name, theirs being taken (on_conflict=rename).
+            'renamed' => $renamed === [] ? null : array_slice($renamed, 0, self::SKIPPED_LISTED),
+            'renamed_total' => $renamed === [] ? null : count($renamed),
         ], static fn ($v) => $v !== null);
     }
 

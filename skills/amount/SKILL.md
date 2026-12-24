@@ -1,7 +1,7 @@
 ---
 name: amount
 description: Moves files between Evolution CMS sites and cloud drives or own computers via aMount eMCP tools. Use for Evo backups and imports. Do NOT use for local copies.
-version: "1.1.0"
+version: "1.2.0"
 license: MIT
 compatibility: Evolution CMS 3.5.2+ with evolution-cms/emcp and elcreator/amount installed; an MCP client connected to the site's eMCP server
 metadata:
@@ -61,9 +61,12 @@ the `evolution-cms-mcp` skill).
    destination exists and is the one the user means.
 3. **Start one run**, then poll `amount.status` `{"run": "<uuid>"}` every few
    seconds until `finished` is true. Report files done, skipped and why.
-4. **Keep by default.** Leave `on_conflict` unset (or `skip`). Use `newer`,
-   `move=true` or `delete_remote=true` only when the user asked for replacing or
-   removing, and say what will be removed first.
+4. **Let the user decide about taken names.** Leave `on_conflict` unset unless the
+   user said what they want. `fetch` and `recall` then refuse with `conflict` before
+   anything is written and list the names: ask the user, and repeat the call with
+   `rename` (store as `photo(1).jpg`), `skip`, `newer` or `overwrite`. Use `newer`,
+   `overwrite`, `move=true` or `delete_remote=true` only when the user asked for
+   replacing or removing, and say what will be removed first.
 5. **Delete only with explicit consent.** `amount.delete_remote` is irreversible:
    name the exact file from `amount.files`, wait for the user's yes, then call it
    with `confirm=true`.
@@ -87,7 +90,7 @@ the `evolution-cms-mcp` skill).
 | `amount.measure` | read, background | `mount` or `rule`, `path`, `local` |
 | `amount.deliver` | write | `path`*, `mount`, `folder`, `move`, `public`, `on_conflict`, `site` |
 | `amount.fetch` | write | `mount`*, `remote`*, `to`*, `recursive`, `on_conflict`, `site`, `delete_remote` |
-| `amount.recall` | write | `files`* (ids, max 200, one rule), `to`, `overwrite`, `delete_remote` |
+| `amount.recall` | write | `files`* (ids, max 200, one rule), `to`, `on_conflict`, `delete_remote` |
 | `amount.cancel` | write | `run`* |
 | `amount.delete_remote` | destructive | `file`*, `confirm`* |
 
@@ -119,7 +122,7 @@ directly inside a folder; `browse` returns up to 500 folders; `runs` the newest 
 ```
 
 Subfolders are recreated, empty ones included. aMount does not watch the cloud folder: when files
-are added there, repeat the same call and only the new ones are written. `not_written` in
+are added there, repeat the same call (`on_conflict: "skip"`) and only the new ones are written. `not_written` in
 `amount.status` lists the rest: `kept: true` means the file was here already, anything else failed.
 
 ### Restore offloaded files
@@ -167,7 +170,8 @@ Fetch source images from a computer with `amount.fetch`, edit them with
 | `browse_failed` / `fetch_failed`, or a failed run: "needs <package>. Install it with: ... amount:drivers --install=<id>" | The mount's driver package is not installed | Ask an administrator to install it (aMount page or that command), then retry |
 | Same, with "only an administrator can set it up" or "is on this server or an internal network" | The mount points at this server or the internal network and an administrator did not configure it | An administrator re-saves the mount on the aMount page, or the owner picks a public address |
 | Same, with "Pin the server's host key" | SFTP mount without a host key | The owner adds the key (`ssh-keyscan HOST \| ssh-keygen -lf -`) on the aMount page |
-| `-32602` `destructive_denied` | `on_conflict=newer`, `move` or `delete_remote` without destructive permission | Enable destructive tools and `mcp:destructive`, or keep files |
+| `-32602` `conflict` | Names are taken on the site and `on_conflict` was not given; nothing was written | Ask the user, then repeat with `on_conflict` `rename`, `skip`, `newer` or `overwrite` |
+| `-32602` `destructive_denied` | `on_conflict` `newer` / `overwrite`, `move` or `delete_remote` without destructive permission | Enable destructive tools and `mcp:destructive`, or keep files |
 | `-32602` `wrong_site` | `site` names a domain this installation does not serve | Check the domain with the user |
 | `-32602` `quota_exceeded` / `too_many_files` | Quota or batch limit reached | Narrow the folder or free space |
 | Computer folder refused | Not approved for this site, or computer offline | Ask the user to approve it there (compare `site.code`) or start the computer |

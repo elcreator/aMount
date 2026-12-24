@@ -305,3 +305,40 @@ it('downloads back a folder whose inner folder the manager may not see, which st
         ->and(file_get_contents(amountSitePath('assets/files/a.txt')))->toBe('A')
         ->and(file_get_contents(amountSitePath('assets/files/secret/s.txt')))->toBe('S');
 });
+
+it('recalls a file under a free name when its own is taken', function () {
+    [$user, , $rule] = amountStored();
+    $id = amountEntry($rule, 'assets/files/backup.sql')->id;
+    file_put_contents(amountSitePath('assets/files/backup.sql'), 'LOCAL-EDIT');
+    file_put_contents(amountSitePath('assets/files/backup(1).sql'), 'TAKEN TOO');
+
+    $run = amountRecall($id, $user, ['on_conflict' => 'rename']);
+
+    expect($run->status)->toBe(Run::DONE)
+        ->and(file_get_contents(amountSitePath('assets/files/backup.sql')))->toBe('LOCAL-EDIT')
+        ->and(file_get_contents(amountSitePath('assets/files/backup(1).sql')))->toBe('TAKEN TOO')
+        ->and(file_get_contents(amountSitePath('assets/files/backup(2).sql')))->toBe('DUMP-CONTENT');
+});
+
+it('names every file in the way at once when no strategy was given', function () {
+    [$user, , $rule] = amountStored(['assets/files/a.txt' => 'a', 'assets/files/b.txt' => 'b']);
+    $ids = [amountEntry($rule, 'assets/files/a.txt')->id, amountEntry($rule, 'assets/files/b.txt')->id];
+
+    expect(fn () => (new Runs())->recall($ids, $user, []))
+        ->toThrow(Elcreator\aMount\Services\NamesTaken::class, '"a.txt", "b.txt" already exist here.');
+});
+
+it('finds a free name on a disk that ignores case', function () {
+    $dir = AMOUNT_TEST_REMOTE . '/free-' . bin2hex(random_bytes(3));
+    amountEnsureDir($dir);
+    file_put_contents($dir . '/Photo.JPG', 'x');
+    $host = Transfer::$hostOs;
+    Transfer::$hostOs = 'Windows';
+    try {
+        expect(Transfer::freeName($dir, 'photo.jpg'))->toBe('photo(1).jpg')
+            ->and(Transfer::freeName($dir, 'other.jpg'))->toBe('other.jpg')
+            ->and(Transfer::freeName($dir, 'README'))->toBe('README');
+    } finally {
+        Transfer::$hostOs = $host;
+    }
+});
