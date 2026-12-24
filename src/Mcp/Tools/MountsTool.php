@@ -8,8 +8,10 @@ use Elcreator\aMount\Services\Delivery;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Attributes\Name;
+use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
 #[Name('amount.mounts')]
+#[IsReadOnly]
 #[Description('Read-only. List the storage mounts (Google Drive, Dropbox, S3, ...) the acting manager may use: uuid, name, driver, scope (personal/site/config) and health status. Never returns credentials. With `name` (e.g. "my google drive") it resolves one mount; if several match the call fails with `candidates=[{uuid,name,...}]` - ask the person which one, then use that uuid in later calls.')]
 class MountsTool extends AmountTool
 {

@@ -230,6 +230,32 @@ it('refuses move, overwrite and delete_remote without the destructive permission
     }
 });
 
+it('deletes a remote file only with the destructive permission, confirmed or not', function () {
+    $mount = amountMount(1);
+    amountSite(['assets/files/a.txt' => 'a']);
+    $rule = amountRule($mount, 1);
+    amountSync($rule);
+    $entry = amountEntry($rule, 'assets/files/a.txt');
+    $remote = amountRemoteRoot($mount) . '/' . $entry->remote_path;
+    $args = ['file' => $entry->getKey(), 'confirm' => true];
+    expect(is_file($remote))->toBeTrue();
+
+    amountGateToken(['mcp:call', 'mcp:write']);
+    expect(amountGateRefusal(fn () => amountGateAgent('deleteRemote', $args))?->error)->toBe('destructive_denied');
+
+    // No eMCP to ask: closed.
+    Operations::$callGate = 'No\\Such\\Gate';
+    expect(amountGateRefusal(fn () => amountGateAgent('deleteRemote', $args))?->error)->toBe('destructive_denied')
+        ->and(is_file($remote))->toBeTrue()
+        ->and(FileEntry::query()->count())->toBe(1);
+
+    amountGateToken(['mcp:call', 'mcp:write', 'mcp:destructive']);
+    FakeCallGate::$destructive = true;
+    amountGateAgent('deleteRemote', $args);
+
+    expect(is_file($remote))->toBeFalse()->and(FileEntry::query()->count())->toBe(0);
+});
+
 it('refuses an invalid recall destination instead of restoring in place', function () {
     expect(amountGateRefusal(fn () => Delivery::for(1)->recall([1], '../outside'))?->error)->toBeIn(['not_found', 'invalid']);
 });

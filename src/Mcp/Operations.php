@@ -293,6 +293,11 @@ final class Operations
     /** @param array<string, mixed> $a */
     public static function deleteRemote(Delivery $d, array $a): array
     {
+        // eMCP already gates the tool (DestructiveSite); checked again for an eMCP that does not.
+        if (!self::destructiveAllowed()) {
+            throw new AmountException('destructive_denied', AmountException::text('aMount::global.error_destructive_flag', ['flag' => 'amount.delete_remote']), 403);
+        }
+
         return $d->deleteRemote((int) ($a['file'] ?? 0), self::flag($a, 'confirm'));
     }
 

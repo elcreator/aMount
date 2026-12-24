@@ -159,4 +159,4 @@ jobs:
       expected_tools: >-
         amount.mounts amount.browse amount.rules amount.files amount.runs
         amount.status amount.measure amount.deliver amount.fetch amount.recall
-        amount.cancel amount.delete_remote amount.computers
+        amount.cancel amount.computers amount.delete_remote

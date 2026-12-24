@@ -8,8 +8,10 @@ use Elcreator\aMount\Services\Delivery;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Attributes\Name;
+use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
 
 #[Name('amount.measure')]
+#[IsDestructive(false)]
 #[Description('Count how much space something uses ("how much does the S3 mount use"). Read-only but slow, so it runs in the background and returns a run uuid: poll amount.status until `finished`, the result is its `usage`. Give `mount` for a whole mount (a shared site mount needs an administrator; other managers measure their own `rule`), or `rule` for a rule\'s remote folder, or `rule` + local=true for its local folder. `path` narrows to a sub-folder.')]
 class MeasureTool extends AmountTool
 {

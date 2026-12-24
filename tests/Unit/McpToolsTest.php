@@ -16,7 +16,23 @@ use Elcreator\aMount\Services\Delivery;
  * protocol wiring is pinned by reading the sources.
  */
 
-beforeEach(fn () => amountReset());
+/** eMCP allowing destructive calls; McpCodeGateTest covers the refusals. */
+final class FakeDestructiveGate
+{
+    public static function destructiveAllowed(): bool
+    {
+        return true;
+    }
+}
+
+beforeEach(function () {
+    amountReset();
+    Operations::$callGate = FakeDestructiveGate::class;
+});
+
+afterEach(function () {
+    Operations::$callGate = '\\EvolutionCMS\\eMCP\\Support\\CallPermissions';
+});
 
 /** What AmountTool::handle does, minus the protocol: identity from the "session", then the operation. */
 function amountMcp(int $sessionUser, string $operation, array $args = []): array
@@ -252,9 +268,40 @@ test('every tool that changes anything carries the eMCP write marker, and no rea
     $writes = ['DeliverTool', 'FetchTool', 'RecallTool', 'CancelTool', 'DeleteRemoteTool'];
 
     foreach (amountMcpSources() as $class => $code) {
-        $marked = str_contains($code, 'implements WritesSite') && str_contains($code, 'EvolutionCMS\eMCP\Contracts\WritesSite');
+        $marked = preg_match('/ implements (DestructiveSite, )?WritesSite\b/', $code) === 1 && str_contains($code, 'EvolutionCMS\eMCP\Contracts\WritesSite');
         expect($marked)->toBe(in_array($class, $writes, true), $class);
     }
+});
+
+test('the tool that only deletes carries the eMCP destructive marker, and no other does', function () {
+    foreach (amountMcpSources() as $class => $code) {
+        $marked = str_contains($code, 'implements DestructiveSite') && str_contains($code, 'EvolutionCMS\eMCP\Contracts\DestructiveSite');
+        expect($marked)->toBe($class === 'DeleteRemoteTool', $class);
+    }
+});
+
+test('eMCP hides the tools from managers without the amount permission', function () {
+    $base = (string) file_get_contents(dirname(__DIR__, 2) . '/src/Mcp/AmountTool.php');
+
+    expect($base)->toContain('use EvolutionCMS\eMCP\Contracts\RequiresPermission;')
+        ->toContain('extends Tool implements RequiresPermission')
+        ->toMatch("/function permission\(\): string\|array\s+\{\s+return 'amount';/");
+
+    foreach (amountMcpSources() as $class => $code) {
+        expect($code)->toContain('extends AmountTool')->not->toContain('function permission');
+    }
+});
+
+test('the tools that only read say so, and no other does', function () {
+    // MeasureTool starts a background run: harmless, but not a read.
+    $reads = ['MountsTool', 'BrowseTool', 'RulesTool', 'FilesTool', 'RunsTool', 'StatusTool', 'ComputersTool'];
+
+    foreach (amountMcpSources() as $class => $code) {
+        $hinted = str_contains($code, "\n#[IsReadOnly]\n") && str_contains($code, 'use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;');
+        expect($hinted)->toBe(in_array($class, $reads, true), $class);
+    }
+
+    expect(amountMcpSources()['MeasureTool'])->toContain("\n#[IsDestructive(false)]\n");
 });
 
 test('no tool takes a user from the agent, and identity comes from the manager session only', function () {
@@ -306,11 +353,12 @@ function amountFolder(string $path): array
 
 it('refuses a fetch over a taken name before writing anything, and tells the agent how to choose', function () {
     $mount = amountTakenName();
+    Operations::$callGate = 'No\\Such\\Gate';
     $error = amountMcpError(2, 'fetch', ['mount' => $mount->uuid, 'remote' => 'pack', 'to' => 'assets/files/in']);
 
     expect($error?->error)->toBe('conflict')
         ->and($error->getMessage())->toContain('"a.txt"', 'on_conflict', '"rename"', '"skip"', '"newer"', '"overwrite"')
-        // eMCP does not allow destructive tools here: the agent is told which values will work
+        // Destructive tools are not allowed here: the agent is told which values will work
         ->and($error->getMessage())->toContain('only "rename" and "skip"')
         ->and($error->getMessage())->not->toContain('b.txt')
         ->and(amountFolder('assets/files/in'))->toBe(['a.txt' => 'local a'])
@@ -349,28 +397,16 @@ it('replaces only with the destructive permission, whatever the age of the files
     touch(amountSitePath('assets/files/in/a.txt'), time() + 3600); // newer than the remote one
     $args = ['mount' => $mount->uuid, 'remote' => 'pack', 'to' => 'assets/files/in', 'on_conflict' => 'overwrite'];
 
+    Operations::$callGate = 'No\\Such\\Gate';
     expect(amountMcpError(2, 'fetch', $args)?->error)->toBe('destructive_denied')
         ->and(amountMcpError(2, 'fetch', $args)->getMessage())->toContain('"rename" or "skip"');
 
-    $gate = Operations::$callGate;
-    Operations::$callGate = AmountDestructiveGate::class;
-    try {
-        $run = amountMcp(2, 'fetch', $args);
-    } finally {
-        Operations::$callGate = $gate;
-    }
+    Operations::$callGate = FakeDestructiveGate::class;
+    $run = amountMcp(2, 'fetch', $args);
     amountDrive(Run::query()->where('uuid', $run['run'])->firstOrFail());
 
     expect(amountFolder('assets/files/in'))->toBe(['a.txt' => 'remote a', 'b.txt' => 'remote b']);
 });
-
-final class AmountDestructiveGate
-{
-    public static function destructiveAllowed(): bool
-    {
-        return true;
-    }
-}
 
 it('names the values when on_conflict is not one of them', function () {
     $mount = amountTakenName();
