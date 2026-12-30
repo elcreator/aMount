@@ -50,6 +50,10 @@ the `evolution-cms-mcp` skill).
   aMount; S3, SFTP, WebDAV, Google Drive and the rest are optional packages that an
   administrator installs (**Install** next to the driver on the aMount page, or
   `php artisan amount:drivers --install=<driver id>`). No MCP tool installs packages.
+- When only `evo.tools.*` are listed, the connection is compact (`/mcp/compact`): the tools
+  named here are operations. `evo.tools.search` with `{"package": "amount", "detail": "names"}` lists
+  them, with `{"names": ["<operation>"]}` it gives the schema; call each through the `gateway` it
+  names, with the arguments shown here.
 
 ## Instructions
 
