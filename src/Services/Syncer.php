@@ -215,7 +215,8 @@ final class Syncer
 
         $fs = $mount->filesystem();
 
-        if ($fs instanceof ComputerFilesystem) {
+        // A run that began with a computer is held to it, whatever its rule points to now.
+        if ($fs instanceof ComputerFilesystem || isset($this->run->payload_json['place'])) {
             $this->keepPlace($rule, $mount, $principal);
         }
 
