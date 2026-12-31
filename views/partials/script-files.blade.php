@@ -13,21 +13,32 @@
         var state = h('span', { 'class': 'am-badge' });
         var dir = h('span', { 'class': 'am-help' });
         var cancel = btn(t('ui_cancel_run'), { small: true, danger: true, icon: 'stop' });
+        var retry = btn(t('ui_run_retry'), { small: true, icon: 'refresh' });
         var bar = h('i');
         var barWrap = h('div', { 'class': 'am-progress-bar', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100' }, bar);
         var text = h('span');
         var progress = h('div', { 'class': 'am-progress' }, [barWrap, text]);
         var meta = h('div', { 'class': 'am-run-meta' });
         var el = h('div', { 'class': 'am-run', 'data-run': run.uuid }, [
-            h('div', { 'class': 'am-run-head' }, [h('div', { 'class': 'am-row' }, [title, state, dir]), cancel]),
+            h('div', { 'class': 'am-run-head' }, [h('div', { 'class': 'am-row' }, [title, state, dir]), h('div', { 'class': 'am-row' }, [retry, cancel])]),
             progress, meta
         ]);
-        var entry = { el: el, title: title, state: state, dir: dir, cancel: cancel, bar: bar, barWrap: barWrap, text: text, meta: meta, progress: progress };
+        var entry = { el: el, title: title, state: state, dir: dir, cancel: cancel, retry: retry, bar: bar, barWrap: barWrap, text: text, meta: meta, progress: progress };
         cancel.addEventListener('click', function () {
             cancel.disabled = true;
             api('POST', '/runs/' + encodeURIComponent(entry.uuid) + '/cancel', {}).then(function (r) {
                 if (!r || r.ok === false) { cancel.disabled = false; meta.textContent = errMsg(r); return; }
                 announce(t('ui_run_cancelling'));
+                kick();
+            });
+        });
+        retry.addEventListener('click', function () {
+            retry.disabled = true;
+            api('POST', '/runs/' + encodeURIComponent(entry.uuid) + '/retry', {}).then(function (r) {
+                retry.disabled = false;
+                if (!r || r.ok === false) { meta.textContent = errMsg(r); return; }
+                announce(t('ui_run_retrying'));
+                cancel.focus(); // this button goes away
                 kick();
             });
         });
@@ -43,6 +54,7 @@
         entry.state.textContent = statusLabel(run.status);
         entry.dir.textContent = run.direction === 'down' ? t('ui_run_dir_down') : t('ui_run_dir_up');
         entry.cancel.hidden = !active;
+        entry.retry.hidden = run.status !== 'waiting';
         entry.bar.style.width = pct + '%';
         entry.barWrap.setAttribute('aria-valuenow', String(pct));
         entry.barWrap.setAttribute('aria-label', runName(run));

@@ -151,6 +151,12 @@ abstract class Controller
         $rule = $run->rule_id > 0 ? Rule::query()->find($run->rule_id) : null;
         $payload = is_array($run->payload_json) ? $run->payload_json : [];
 
+        // Woken, a run counts from the start of its file until the first block: what is safely here is shown.
+        if ($run->isActive() && isset($payload['retry']['base'])) {
+            $run = clone $run;
+            $run->bytes_done = max((int) $run->bytes_done, (int) $payload['retry']['base'] + (int) ($payload['retry']['offset'] ?? 0));
+        }
+
         return [
             'uuid' => $run->uuid,
             'rule' => $rule?->uuid,

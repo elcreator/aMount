@@ -433,6 +433,8 @@ return [
     'ui_run_current' => 'Now: :file',
     'ui_run_waiting' => 'Waiting for a worker',
     'ui_run_away' => 'The computer is asleep or offline. Next try: :when',
+    'ui_run_retry' => 'Try now',
+    'ui_run_retrying' => 'Trying to reach the computer.',
     'ui_run_finished_ago' => 'finished :when',
     'ui_run_finished' => ':name: :status',
     'ui_run_cancelling' => 'Cancelling the run.',

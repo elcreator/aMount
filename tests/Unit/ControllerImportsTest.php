@@ -87,7 +87,7 @@ test('the contract routes are all declared', function () {
         "get('/local/folders'", "get('/local/check'", "get('/rules'", "post('/rules'", "post('/rules/{uuid}'",
         "post('/rules/{uuid}/delete'", "post('/rules/{uuid}/run'", "post('/rules/{uuid}/measure'",
         "get('/files'", "post('/files/recall'", "post('/files/{id}/delete'", "get('/files/{id}/download'",
-        "get('/runs'", "get('/runs/{uuid}'", "post('/runs/{uuid}/cancel'",
+        "get('/runs'", "get('/runs/{uuid}'", "post('/runs/{uuid}/cancel'", "post('/runs/{uuid}/retry'",
         "get('/server'", "post('/server/write'", "post('/server/probe'",
     ] as $route) {
         expect($source)->toContain('Route::' . $route);

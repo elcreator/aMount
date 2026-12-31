@@ -343,27 +343,50 @@ class Runs
                 continue;
             }
 
-            // Conditional, so of two schedulers one queues it and a cancel is never undone.
-            $claimed = Run::query()->whereKey($run->getKey())->where('status', Run::WAITING)
-                ->update(['status' => Run::UPLOADING, 'message' => null, 'bytes_done' => (int) ($run->payload_json['retry']['base'] ?? 0), 'heartbeat_at' => now(), 'updated_at' => now()]);
-
-            if ($claimed === 0) {
-                continue;
-            }
-
-            $run->refresh();
-
-            try {
-                Dispatcher::dispatch($run);
-                $woken++;
-            } catch (Throwable $e) {
-                if (static::advance($run, ['status' => Run::FAILED, 'message' => mb_substr(Reason::of($e), 0, 500), 'finished_at' => now()])) {
-                    EventLog::run($run);
-                }
-            }
+            $woken += $this->wake($run) ? 1 : 0;
         }
 
         return $woken;
+    }
+
+    /**
+     * Do not wait for the next try: a person says the computer is back. The waits start again from
+     * the short ones, so a computer that is still waking up is not left for an hour.
+     *
+     * @return bool false when the run was not waiting (any more)
+     */
+    public function retryNow(Run $run): bool
+    {
+        $payload = is_array($run->payload_json) ? $run->payload_json : [];
+        $payload['retry'] = ['tries' => 0, 'wait' => 0] + (array) ($payload['retry'] ?? []);
+
+        return $this->wake($run, ['payload_json' => json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)]);
+    }
+
+    /** @param array<string, string> $with more columns to store with the change */
+    private function wake(Run $run, array $with = []): bool
+    {
+        // Conditional, so of a scheduler and a person one queues it and a cancel is never undone.
+        $claimed = Run::query()->whereKey($run->getKey())->where('status', Run::WAITING)
+            ->update($with + ['status' => Run::UPLOADING, 'message' => null, 'bytes_done' => (int) ($run->payload_json['retry']['base'] ?? 0), 'heartbeat_at' => now(), 'updated_at' => now()]);
+
+        if ($claimed === 0) {
+            return false;
+        }
+
+        $run->refresh();
+
+        try {
+            Dispatcher::dispatch($run);
+
+            return true;
+        } catch (Throwable $e) {
+            if (static::advance($run, ['status' => Run::FAILED, 'message' => mb_substr(Reason::of($e), 0, 500), 'finished_at' => now()])) {
+                EventLog::run($run);
+            }
+
+            return false;
+        }
     }
 
     /**

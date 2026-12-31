@@ -86,6 +86,7 @@ Route::post('/connect/robots/{id}/delete', [ConnectController::class, 'removeRob
 Route::get('/runs', [RunController::class, 'index'])->name('amount.runs.index');
 Route::get('/runs/{uuid}', [RunController::class, 'show'])->name('amount.runs.show');
 Route::post('/runs/{uuid}/cancel', [RunController::class, 'cancel'])->name('amount.runs.cancel');
+Route::post('/runs/{uuid}/retry', [RunController::class, 'retry'])->name('amount.runs.retry');
 
 // Web-server integration (amount_manage only).
 Route::get('/server', [ServerController::class, 'show'])->name('amount.server.show');

@@ -9,6 +9,7 @@ use Elcreator\aMount\Computer\SourceRev;
 use Elcreator\aMount\Computer\X25519;
 use Elcreator\aMount\Console\SyncHandler;
 use Elcreator\aMount\Drivers\ComputerDriver;
+use Elcreator\aMount\Http\Controllers\RunController;
 use Elcreator\aMount\Models\FileEntry;
 use Elcreator\aMount\Models\Mount;
 use Elcreator\aMount\Models\Run;
@@ -793,6 +794,44 @@ it('waits with an upload too, when the computer is offline from the start', func
         ->and(Runs::activeRunOf($rule)?->uuid)->toBe($run->uuid);
     $c->offline = false;
     expect(wake($run)->status)->toBe(Run::DONE)->and(file_get_contents($c->root . '/a.bin'))->toBe('abc');
+});
+
+it('tries at once when the manager asks, and starts with the short waits again', function () {
+    config(['cms.settings.aMount.queue.driver' => 'system']);
+    $c = breakingComputer(['a.bin' => blocks(3 * BLOCK)]);
+    $c->breaks = [2, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    $run = fetchRun(computerMount());
+    amountDrive($run);
+    $run = wake(wake($run->refresh()));
+    expect((int) round(($run->waitsUntil() - time()) / 60))->toBe(60);
+    SystemCliTask::query()->update(['status' => 'done']);
+    $queued = fn () => SystemCliTask::query()->where('target', $run->uuid)->where('status', 'queued')->count();
+    $retry = fn () => amountAnswer((new RunController())->retry($run->uuid));
+
+    AmountTestCore::$loginUserId = 3;
+    amountUser(3);
+    expect($retry()[0])->toBe(404)->and($queued())->toBe(0);
+
+    AmountTestCore::$loginUserId = 2;
+    [$status, $body] = $retry();
+    // What is here already stays on the page while the first block is on its way.
+    expect($status)->toBe(200)->and($body['run']['status'])->toBe(Run::UPLOADING)->and($body['run']['bytes_done'])->toBe(2 * BLOCK)
+        ->and($body['run']['waits_until'])->toBeNull()->and($queued())->toBe(1);
+    expect($retry()[0])->toBe(200)->and($queued())->toBe(1);
+
+    // Still asleep: the quick tries again, then five minutes and not an hour.
+    $this->slept = [];
+    amountDrive($run->refresh());
+    expect($run->refresh()->status)->toBe(Run::WAITING)->and(array_sum($this->slept))->toBe(65)
+        ->and($run->waitsUntil() - time())->toBeBetween(290, 300);
+
+    $c->breaks = [];
+    $retry();
+    amountDrive($run->refresh());
+    expect($run->refresh()->status)->toBe(Run::DONE)->and(end($c->sessions)['blocks'])->toBe([2]);
+
+    // Nothing to try: a finished run is answered as it is.
+    expect($retry()[1]['run']['status'])->toBe(Run::DONE);
 });
 
 it('can be cancelled while it waits, which removes its part', function () {
