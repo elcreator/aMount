@@ -676,6 +676,8 @@ it('does not go on after a wait when the rule or the mount leads elsewhere by th
 
     if ($what === 'rule') {
         $rule->update(['remote_prefix' => 'elsewhere']);
+    } elseif ($what === 'folder') {
+        $rule->update(['local_path' => 'assets/files/other']);
     } else {
         $mount->setCredentials(['share' => 'other'] + $mount->credentials());
         $mount->save();
@@ -684,7 +686,7 @@ it('does not go on after a wait when the rule or the mount leads elsewhere by th
     $run = wake($run);
     expect($run->status)->toBe(Run::FAILED)->and($run->message)->toContain('was changed')->and($c->sessions)->toHaveCount($sessions)
         ->and(file_exists(amountSitePath('assets/files/up/a.bin')))->toBeTrue();
-})->with(['rule', 'mount']);
+})->with(['rule', 'folder', 'mount']);
 
 it('keeps a file that appeared while the finished one was copied from another disk', function () {
     breakingComputer(['a.bin' => blocks(BLOCK + 9)]);
@@ -704,19 +706,19 @@ it('keeps a file that appeared while the finished one was copied from another di
         ->and(array_values(array_diff(scandir($folder), ['.', '..'])))->toBe(['a.bin'])->and(partFiles())->toBe([]);
 });
 
-it('never replaces a file that appears in the very moment a free name is taken', function () {
+it('never replaces a file that appears in the very moment a free name is taken', function (bool $links) {
     breakingComputer(['a.bin' => blocks(BLOCK + 9)]);
-    Part::$link = function (string $from, string $to): bool {
+    Part::$link = function (string $from, string $to) use ($links): bool {
         if (str_ends_with($to, '/a.bin')) {
             amountSite(['assets/files/in/a.bin' => 'mine']);
         }
 
-        return @link($from, $to);
+        return $links && @link($from, $to);
     };
     $run = fetchRun(computerMount(), 'a.bin', ['on_conflict' => 'skip']);
     amountDrive($run);
     expect($run->refresh()->files_done)->toBe(0)->and(file_get_contents(amountSitePath('assets/files/in/a.bin')))->toBe('mine')->and(partFiles())->toBe([]);
-});
+})->with(['links' => true, 'no links' => false]);
 
 it('does not replace a file that took the name while the rest was coming', function () {
     $c = breakingComputer(['a.bin' => blocks(2 * BLOCK)]);

@@ -293,21 +293,30 @@ final class Part
                 clearstatcache();
                 $target = $decide();
 
+                $free = !file_exists($target);
+
                 // A free name is taken by a second link, which never replaces a file that just appeared.
-                if (!file_exists($target) && self::link($beside, $target)) {
+                if ($free && self::link($beside, $target)) {
                     return $target;
                 }
 
-                clearstatcache();
+                // A disk without second names: an empty file holds the name, if it is still free.
+                if ($free) {
+                    $hold = @fopen($target, 'xb');
 
-                // Replacing was agreed to, or the disk knows no second names.
-                if ($target === $decide()) {
-                    if (!@rename($beside, $target)) {
-                        break;
+                    if ($hold === false) {
+                        continue;
                     }
 
+                    fclose($hold);
+                }
+
+                if (@rename($beside, $target)) {
                     return $target;
                 }
+
+                $free && @unlink($target);
+                break;
             }
 
             throw new RuntimeException('The downloaded file could not be moved into place.');

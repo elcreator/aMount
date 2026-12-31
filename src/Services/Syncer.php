@@ -225,13 +225,13 @@ final class Syncer
      */
     private function keepPlace(Rule $rule, Mount $mount, Principal $principal): void
     {
-        $place = $mount->storeMark($this->run->uuid . ($this->run->isDownload() ? '' : '|' . self::remotePrefix($rule, $mount, $principal)));
+        $place = $mount->storeMark($this->run->uuid . ($this->run->isDownload() ? '' : '|' . $rule->local_path . '|' . self::remotePrefix($rule, $mount, $principal)));
         $payload = is_array($this->run->payload_json) ? $this->run->payload_json : [];
 
         if (!isset($payload['place'])) {
             Runs::advance($this->run, ['payload_json' => ['place' => $place] + $payload]);
         } elseif (!hash_equals((string) $payload['place'], $place)) {
-            throw new RuntimeException('The mount or the remote folder was changed after this run had started. Start it again.');
+            throw new RuntimeException('The mount or a folder of the rule was changed after this run had started. Start it again.');
         }
     }
 
