@@ -203,13 +203,36 @@ final class Syncer
             throw new RuntimeException('The account behind this run may no longer use this mount.');
         }
 
+        $fs = $mount->filesystem();
+
+        if ($fs instanceof ComputerFilesystem) {
+            $this->keepPlace($rule, $mount, $principal);
+        }
+
         return [
             'rule' => $rule,
             'mount' => $mount,
             'principal' => $principal,
             'scope' => Scope::for($principal),
-            'fs' => $mount->filesystem(),
+            'fs' => $fs,
         ];
+    }
+
+    /**
+     * A run with a computer may wait for days between two tries, and its files' places were worked
+     * out at its start: when the mount or the rule leads elsewhere since, it must not go on - it
+     * would write to, or delete from, a place nobody chose for these files.
+     */
+    private function keepPlace(Rule $rule, Mount $mount, Principal $principal): void
+    {
+        $place = $mount->storeMark($this->run->uuid . ($this->run->isDownload() ? '' : '|' . self::remotePrefix($rule, $mount, $principal)));
+        $payload = is_array($this->run->payload_json) ? $this->run->payload_json : [];
+
+        if (!isset($payload['place'])) {
+            Runs::advance($this->run, ['payload_json' => ['place' => $place] + $payload]);
+        } elseif (!hash_equals((string) $payload['place'], $place)) {
+            throw new RuntimeException('The mount or the remote folder was changed after this run had started. Start it again.');
+        }
     }
 
     /** @throws AccessLost */
@@ -791,14 +814,7 @@ final class Syncer
                     return [$c['fs'], $absolute, (string) ($c['rule']->on_conflict ?: 'skip')];
                 }
 
-                $now = $this->contextAgain();
-
-                // The file's place was worked out for the old one.
-                if (!$c['mount']->sameStore($now['mount']) || $c['rule']->remote_prefix !== $now['rule']->remote_prefix) {
-                    throw new AccessLost('The destination of the rule was changed while its file was being sent.');
-                }
-
-                $c = $now;
+                $c = $this->contextAgain();
                 clearstatcache(true, $absolute);
                 $reason = $c['scope']->denyFile($absolute) ?? $c['scope']->denyDirectory(dirname($absolute));
 

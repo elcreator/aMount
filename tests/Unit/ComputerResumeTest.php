@@ -502,7 +502,7 @@ it('gives the finished file a name beside its target that nobody can guess or al
     $run = fetchRun(computerMount());
     amountDrive($run);
     expect($run->refresh()->status)->toBe(Run::DONE)->and(file_get_contents(amountSitePath('assets/files/in/a.bin.amount-part')))->toBe('the site\'s own')
-        ->and(end($names))->toMatch('/^\.[a-f0-9]{32}\.amount-part$/');
+        ->and(array_pop($names))->toBe('a.bin')->and(end($names))->toMatch('/^\.[a-f0-9]{32}\.amount-part$/');
 
     // A worker killed before the rename: its copy goes with the part.
     $left = amountSitePath('assets/files/in/.' . str_repeat('b', 32) . '.amount-part');
@@ -658,9 +658,64 @@ it('takes a mount saved again with nothing changed for the same store', function
     $mount = computerMount();
     $again = $mount->fresh();
     $again->setCredentials(array_reverse($mount->credentials(), true));
-    expect($mount->sameStore($again))->toBeTrue();
+    expect($again->storeMark('s'))->toBe($mount->storeMark('s'));
     $again->setCredentials(['share' => 'other'] + $mount->credentials());
-    expect($mount->sameStore($again))->toBeFalse();
+    expect($again->storeMark('s'))->not->toBe($mount->storeMark('s'));
+});
+
+it('does not go on after a wait when the rule or the mount leads elsewhere by then', function (string $what) {
+    $c = breakingComputer();
+    amountSite(['assets/files/up/a.bin' => blocks(2 * BLOCK)]);
+    $mount = computerMount();
+    $rule = amountRule($mount, 2, 'assets/files/up', ['mode' => 'move']);
+    $c->breaks = [1, 0, 0, 0, 0];
+    $run = amountSync($rule);
+    expect($run->refresh()->status)->toBe(Run::WAITING);
+    $c->breaks = [];
+    $sessions = count($c->sessions);
+
+    if ($what === 'rule') {
+        $rule->update(['remote_prefix' => 'elsewhere']);
+    } else {
+        $mount->setCredentials(['share' => 'other'] + $mount->credentials());
+        $mount->save();
+    }
+
+    $run = wake($run);
+    expect($run->status)->toBe(Run::FAILED)->and($run->message)->toContain('was changed')->and($c->sessions)->toHaveCount($sessions)
+        ->and(file_exists(amountSitePath('assets/files/up/a.bin')))->toBeTrue();
+})->with(['rule', 'mount']);
+
+it('keeps a file that appeared while the finished one was copied from another disk', function () {
+    breakingComputer(['a.bin' => blocks(BLOCK + 9)]);
+    $finished = false;
+    Part::$link = function (string $from, string $to) use (&$finished) {
+        if (str_ends_with($from, '.part')) { // the copy begins
+            $finished = true;
+            amountSite(['assets/files/in/a.bin' => 'mine']);
+        }
+
+        return false;
+    };
+    $run = fetchRun(computerMount(), 'a.bin', ['on_conflict' => 'skip']);
+    amountDrive($run);
+    $folder = amountSitePath('assets/files/in');
+    expect($finished)->toBeTrue()->and($run->refresh()->files_done)->toBe(0)->and(file_get_contents($folder . '/a.bin'))->toBe('mine')
+        ->and(array_values(array_diff(scandir($folder), ['.', '..'])))->toBe(['a.bin'])->and(partFiles())->toBe([]);
+});
+
+it('never replaces a file that appears in the very moment a free name is taken', function () {
+    breakingComputer(['a.bin' => blocks(BLOCK + 9)]);
+    Part::$link = function (string $from, string $to): bool {
+        if (str_ends_with($to, '/a.bin')) {
+            amountSite(['assets/files/in/a.bin' => 'mine']);
+        }
+
+        return @link($from, $to);
+    };
+    $run = fetchRun(computerMount(), 'a.bin', ['on_conflict' => 'skip']);
+    amountDrive($run);
+    expect($run->refresh()->files_done)->toBe(0)->and(file_get_contents(amountSitePath('assets/files/in/a.bin')))->toBe('mine')->and(partFiles())->toBe([]);
 });
 
 it('does not replace a file that took the name while the rest was coming', function () {

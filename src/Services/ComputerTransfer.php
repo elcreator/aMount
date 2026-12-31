@@ -78,7 +78,9 @@ final class ComputerTransfer
 
                 [, $target] = $where(true); // the name may have been taken, or a right withdrawn, while it was coming
                 $quota($size, $target, $key, true);
-                $part->moveTo($target, fn () => $progress($size) !== false ?: throw new TransferAborted('The transfer was cancelled.'));
+                // Copying to another disk takes its time, so the name is asked for once more after it.
+                $target = $part->moveTo($target, fn () => $progress($size) !== false ?: throw new TransferAborted('The transfer was cancelled.'),
+                    static fn (): string => $where(true)[1]);
 
                 return ['target' => $target, 'size' => $size, 'mtime' => $mtime];
             } catch (Throwable $e) {

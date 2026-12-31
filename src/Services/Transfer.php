@@ -633,12 +633,6 @@ final class Transfer
         $where = function (bool $again) use ($entry, $to, $overwrite, $allowCode): array {
             if ($again && $this->recheck !== null) {
                 $now = ($this->recheck)();
-
-                // The rest of the file, or the copy to delete afterwards, would be another store's.
-                if (!$this->mount->sameStore($now['mount'])) {
-                    throw new AccessLost('The connection of the mount was changed while its file was being downloaded.');
-                }
-
                 [$this->principal, $this->scope, $this->fs] = [$now['principal'], $now['scope'], $now['fs']];
             }
 
@@ -762,7 +756,8 @@ final class Transfer
         $total = 0;
         $it = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($absolute, \FilesystemIterator::SKIP_DOTS));
         foreach ($it as $file) {
-            if ($file->isFile() && !$file->isLink()) {
+            // A finished download on its way to its name is counted with the parts.
+            if ($file->isFile() && !$file->isLink() && preg_match(Part::BESIDE, $file->getFilename()) !== 1) {
                 $total += $file->getSize();
             }
         }

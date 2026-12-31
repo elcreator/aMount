@@ -91,15 +91,13 @@ class Mount extends Model
             && Crypt::decrypt($this->config_enc) === null;
     }
 
-    /** Whether another reading of this mount still leads to the same files. */
-    public function sameStore(self $other): bool
+    /** The same for as long as this mount leads to the same files. Says nothing about the credentials. */
+    public function storeMark(string $salt): string
     {
-        [$mine, $theirs] = [$this->credentials(), $other->credentials()];
-        ksort($mine); // saving a form again may only reorder them
-        ksort($theirs);
+        $credentials = $this->credentials();
+        ksort($credentials); // saving a form again may only reorder them
 
-        return $this->getKey() === $other->getKey() && $this->driver === $other->driver
-            && $mine === $theirs && $this->option('root') === $other->option('root');
+        return hash_hmac('sha256', (string) json_encode([$this->getKey(), $this->driver, $credentials, (string) $this->option('root', '')]), $salt);
     }
 
     public function setCredentials(array $config): void

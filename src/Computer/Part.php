@@ -17,6 +17,8 @@ use RuntimeException;
 final class Part
 {
     public const TTL = 7 * 86400; // since it last grew
+    /** The name of a finished file beside its target, before it takes its own. */
+    public const BESIDE = '/^\.[a-f0-9]{32}\.amount-part$/';
     private const PREFIX = 'part_';
     private const SYNC_EVERY = 16; // blocks
     private const SUM = 'xxh128';
@@ -260,8 +262,11 @@ final class Part
      * else a copy - is measured, and only then replaces the target in one step.
      *
      * @param callable(): void $beat called now and then while copying
+     * @param callable(): string $decide the name, decided anew in the same folder; throws when the
+     *        file there is to be kept
+     * @return string the name it got
      */
-    public function moveTo(string $target, callable $beat): void
+    public function moveTo(string $target, callable $beat, callable $decide): string
     {
         $this->confirm();
         $size = $this->at;
@@ -284,9 +289,28 @@ final class Part
 
             @chmod($beside, 0666 & ~umask());
 
-            if (!@rename($beside, $target)) {
-                throw new RuntimeException('The downloaded file could not be moved into place.');
+            for ($try = 0; $try < 3; $try++) {
+                clearstatcache();
+                $target = $decide();
+
+                // A free name is taken by a second link, which never replaces a file that just appeared.
+                if (!file_exists($target) && self::link($beside, $target)) {
+                    return $target;
+                }
+
+                clearstatcache();
+
+                // Replacing was agreed to, or the disk knows no second names.
+                if ($target === $decide()) {
+                    if (!@rename($beside, $target)) {
+                        break;
+                    }
+
+                    return $target;
+                }
             }
+
+            throw new RuntimeException('The downloaded file could not be moved into place.');
         } finally {
             is_file($beside) && @unlink($beside);
             $this->drop();
@@ -405,7 +429,7 @@ final class Part
     {
         $path = (string) ($record['beside'] ?? '');
 
-        if (preg_match('~/\.[a-f0-9]{32}\.amount-part$~', $path) && is_file($path) && !is_link($path)) {
+        if (preg_match(self::BESIDE, basename($path)) && is_file($path) && !is_link($path)) {
             @unlink($path);
         }
     }
