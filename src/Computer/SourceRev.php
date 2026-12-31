@@ -26,6 +26,22 @@ final class SourceRev
         return self::identity($stream);
     }
 
+    /**
+     * Let a file just written grow old enough for its next change to get another date: until then
+     * an edit during the transfer could not be told at its end.
+     *
+     * @param resource $stream
+     */
+    public static function settle($stream): void
+    {
+        $stat = self::stat($stream);
+        $left = $stat === null ? 0 : self::$quiet - (time() - max($stat['mtime'], $stat['ctime']));
+
+        if ($left > 0) {
+            sleep(min($left, self::$quiet)); // a date in the future is not waited for
+        }
+    }
+
     /** @param resource $stream */
     public static function identity($stream): ?string
     {

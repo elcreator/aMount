@@ -600,6 +600,32 @@ it('ends the run when the mount was pointed at another store meanwhile, and dele
         ->and(array_column($c->sessions, 'op'))->not->toContain('delete')->and(partFiles())->toBe([]);
 });
 
+it('sends nothing to another store when the mount was changed between two tries', function () {
+    $c = breakingComputer();
+    amountSite(['assets/files/up/a.bin' => blocks(2 * BLOCK)]);
+    $mount = computerMount();
+    $c->breaks = [1];
+    Patience::$sleep = function () use ($mount) {
+        $mount->setCredentials(['share' => 'other'] + $mount->credentials());
+        $mount->save();
+    };
+    $run = amountSync(amountRule($mount, 2, 'assets/files/up', ['mode' => 'move']));
+    expect($run->status)->toBe(Run::FAILED)->and($run->message)->toContain('was changed')->and($c->carried())->toBe([[0]])
+        ->and(file_exists(amountSitePath('assets/files/up/a.bin')))->toBeTrue();
+});
+
+it('lets a file just written settle before it is sent', function () {
+    breakingComputer();
+    amountSite(['assets/files/a.txt' => 'x']);
+    $stream = fopen(amountSitePath('assets/files/a.txt'), 'rb');
+    SourceRev::$quiet = 2;
+    SourceRev::settle($stream);
+    expect(SourceRev::of($stream))->not->toBeNull();
+    $before = microtime(true);
+    SourceRev::settle($stream);
+    expect(microtime(true) - $before)->toBeLessThan(0.5);
+});
+
 it('asks the quota with the size the file has now, and again before it takes its name', function () {
     $c = breakingComputer(['a.bin' => blocks(3 * BLOCK)]);
     $mount = computerMount(['site_quota_mb' => 13]);

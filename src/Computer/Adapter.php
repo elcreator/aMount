@@ -126,6 +126,7 @@ final class Adapter implements FilesystemAdapter
     public function send(string $path, $stream, string $onConflict, callable $onVersion, callable $onReady, callable $onPiece): void
     {
         [$share, $rel] = $this->split($path);
+        SourceRev::settle($stream);
         $version = SourceRev::identity($stream);
         $rev = (string) SourceRev::of($stream);
         $stat = (array) fstat($stream);

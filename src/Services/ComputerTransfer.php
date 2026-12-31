@@ -58,8 +58,9 @@ final class ComputerTransfer
                         $resumable = isset($head['offset']);
                         $rev = $resumable && ($head['rev'] ?? '') !== '' ? (string) $head['rev'] : null;
                         $patience->version($resumable, $rev);
-                        $quota($size, $target, $key);
+                        // First written down, then asked: of two at once each sees what the other will take.
                         $part->begin($rev, $size, $resumable ? (int) $head['offset'] : 0);
+                        $quota($size, $target, $key);
                         $part->needRoom($directory, $size);
                     });
 

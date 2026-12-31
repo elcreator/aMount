@@ -91,6 +91,13 @@ class Mount extends Model
             && Crypt::decrypt($this->config_enc) === null;
     }
 
+    /** Whether another reading of this mount still leads to the same files. */
+    public function sameStore(self $other): bool
+    {
+        return $this->getKey() === $other->getKey() && $this->driver === $other->driver
+            && $this->credentials() === $other->credentials() && $this->option('root') === $other->option('root');
+    }
+
     public function setCredentials(array $config): void
     {
         $this->config_enc = Crypt::encrypt((string) json_encode($config, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));

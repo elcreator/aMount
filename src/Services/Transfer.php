@@ -635,8 +635,7 @@ final class Transfer
                 $now = ($this->recheck)();
 
                 // The rest of the file, or the copy to delete afterwards, would be another store's.
-                if ($now['mount']->driver !== $this->mount->driver || $now['mount']->credentials() !== $this->mount->credentials()
-                    || $now['mount']->option('root') !== $this->mount->option('root')) {
+                if (!$this->mount->sameStore($now['mount'])) {
                     throw new AccessLost('The connection of the mount was changed while its file was being downloaded.');
                 }
 

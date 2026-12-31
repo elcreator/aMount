@@ -791,7 +791,14 @@ final class Syncer
                     return [$c['fs'], $absolute, (string) ($c['rule']->on_conflict ?: 'skip')];
                 }
 
-                $c = $this->contextAgain();
+                $now = $this->contextAgain();
+
+                // The file's place was worked out for the old one.
+                if (!$c['mount']->sameStore($now['mount']) || $c['rule']->remote_prefix !== $now['rule']->remote_prefix) {
+                    throw new AccessLost('The destination of the rule was changed while its file was being sent.');
+                }
+
+                $c = $now;
                 clearstatcache(true, $absolute);
                 $reason = $c['scope']->denyFile($absolute) ?? $c['scope']->denyDirectory(dirname($absolute));
 
