@@ -327,6 +327,12 @@ final class Syncer
             $model::query()->whereKey($model->getKey())->update(['usage_json' => json_encode($usage)]);
         }
 
+        // Where "Test connection" only reads too, a mount just read must not go on saying "Not
+        // tested" or show an old error. Elsewhere the test also writes, which reading does not prove.
+        if ($target === 'mount' && $mount->status !== Mount::STATUS_OK && Drivers::get($mount->driver)->testsByReading($mount->credentials())) {
+            (new Mounts(Actor::for($principal->id)))->test($mount->refresh());
+        }
+
         $message = 'Measured ' . $files . ' file(s), ' . Paths::bytes($bytes) . '.';
 
         Runs::advance($this->run, [
