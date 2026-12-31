@@ -649,7 +649,7 @@ it('waits for a computer that sleeps, without a worker, and goes on when it is b
         $run = wake($run);
         $waits[] = (int) round(($run->waitsUntil() - time()) / 60);
     }
-    expect($waits)->toBe([15, 60, 60])->and($run->status)->toBe(Run::WAITING);
+    expect($waits)->toBe([15, 60, 60])->and($run->status)->toBe(Run::WAITING)->and((int) $run->bytes_done)->toBe(2 * BLOCK);
 
     $c->breaks = [];
     $run = wake($run);

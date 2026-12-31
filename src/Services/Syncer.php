@@ -111,7 +111,9 @@ final class Syncer
             $payload = (array) $this->run->payload_json;
             $payload['retry']['base'] = $e->base;
 
-            if (!Runs::advance($this->run, ['status' => Run::WAITING, 'payload_json' => $payload, 'message' => mb_substr($message, 0, 500), 'heartbeat_at' => now()])) {
+            if (!Runs::advance($this->run, ['status' => Run::WAITING, 'payload_json' => $payload,
+                'bytes_done' => $e->base + (int) ($payload['retry']['offset'] ?? 0), // what is safely there, however short the last try was
+                'message' => mb_substr($message, 0, 500), 'heartbeat_at' => now()])) {
                 return true;
             }
 
