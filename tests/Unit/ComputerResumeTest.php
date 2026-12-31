@@ -688,6 +688,32 @@ it('does not go on after a wait when the rule or the mount leads elsewhere by th
         ->and(file_exists(amountSitePath('assets/files/up/a.bin')))->toBeTrue();
 })->with(['rule', 'folder', 'mount']);
 
+it('replaces nothing when the file appears just after the name was decided', function () {
+    breakingComputer();
+    amountSite(['assets/files/in/other.txt' => 'x']);
+    $target = amountSitePath('assets/files/in/a.bin');
+    $part = Part::open('part_k', 1, 'assets/files/in', 'run');
+    $part->begin('r', 3, 0);
+    $part->write('new');
+    $asked = 0;
+    $decide = function () use ($target, &$asked): string {
+        if ($asked++ > 0) {
+            throw new RuntimeException('kept');
+        }
+        file_put_contents($target, 'mine'); // between the decision and the look at the folder
+
+        return $target;
+    };
+    expect(fn () => $part->moveTo($target, fn () => null, $decide))->toThrow(RuntimeException::class, 'kept')
+        ->and(file_get_contents($target))->toBe('mine')->and(partFiles())->toBe([]);
+});
+
+it('counts a file of the site that is only named like a finished one', function () {
+    $name = '.' . str_repeat('c', 32) . '.amount-part';
+    amountSite(['assets/files/in/' . $name => 'xyz']);
+    expect(Elcreator\aMount\Services\Transfer::folderBytes(amountSitePath('assets/files/in')))->toBe(3);
+});
+
 it('lets nobody read the finished file until it has its own name', function (bool $links) {
     breakingComputer(['a.bin' => blocks(BLOCK + 9)]);
     $modes = [];

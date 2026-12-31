@@ -754,10 +754,11 @@ final class Transfer
             return 0;
         }
         $total = 0;
+        $besides = Part::besides();
         $it = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($absolute, \FilesystemIterator::SKIP_DOTS));
         foreach ($it as $file) {
             // A finished download on its way to its name is counted with the parts.
-            if ($file->isFile() && !$file->isLink() && preg_match(Part::BESIDE, $file->getFilename()) !== 1) {
+            if ($file->isFile() && !$file->isLink() && !isset($besides[$file->getFilename()])) {
                 $total += $file->getSize();
             }
         }

@@ -294,6 +294,11 @@ final class Part
 
                 $free = !file_exists($target);
 
+                // It is replaced only when that was decided with the file already there.
+                if (!$free && $decide() !== $target) {
+                    continue;
+                }
+
                 // A free name is taken by a second link, which never replaces a file that just appeared.
                 if ($free && self::link($beside, $target)) {
                     @chmod($target, 0666 & ~umask());
@@ -434,6 +439,12 @@ final class Part
         $record = is_string($value) ? json_decode($value, true) : null;
 
         return is_array($record) && preg_match('/^[a-f0-9]{32}\.part$/', (string) ($record['file'] ?? '')) ? $record : null;
+    }
+
+    /** @return array<string, true> names of the finished files on their way, which count as parts and not as files */
+    public static function besides(): array
+    {
+        return array_fill_keys(array_filter(array_map(static fn (array $r) => basename((string) ($r['beside'] ?? '')), self::all())), true);
     }
 
     /** What a worker killed between the copy and the rename left beside the target. */
