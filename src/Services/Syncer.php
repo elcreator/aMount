@@ -330,7 +330,12 @@ final class Syncer
         // Where "Test connection" only reads too, a mount just read must not go on saying "Not
         // tested" or show an old error. Elsewhere the test also writes, which reading does not prove.
         if ($target === 'mount' && $mount->status !== Mount::STATUS_OK && Drivers::get($mount->driver)->testsByReading($mount->credentials())) {
-            (new Mounts(Actor::for($principal->id)))->test($mount->refresh());
+            if ($files > 0) {
+                Mount::query()->whereKey($mount->getKey())->update(['status' => Mount::STATUS_OK, 'last_error' => null, 'last_checked_at' => now()]);
+            } else {
+                // An empty folder and one that was never shared list alike; the test tells them apart.
+                (new Mounts(Actor::for($principal->id)))->test($mount->refresh());
+            }
         }
 
         $message = 'Measured ' . $files . ' file(s), ' . Paths::bytes($bytes) . '.';

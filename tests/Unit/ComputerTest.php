@@ -267,10 +267,13 @@ it('shows a computer mount as working once it was measured, without a separate t
     $mount = (new Mounts(Actor::for(2)))->create(['name' => 'mypc', 'driver' => 'ai-computer', 'config' => ['computer' => 'mypc', 'share' => 'sqlbackups']]);
     $mount->update(['status' => $before, 'last_error' => $before === Mount::STATUS_ERROR ? 'was offline' : null]);
     $run = (new Runs())->measure($mount, 2);
+    $g->log = [];
     amountDrive($run);
+    $lists = count(array_keys($g->log, 'list'));
     $mount->refresh();
     expect($run->refresh()->status)->toBe(Run::DONE)->and($mount->status)->toBe(Mount::STATUS_OK)->and($mount->last_error)->toBeNull()
-        ->and($mount->last_checked_at)->not->toBeNull()->and($mount->usage_json['files'])->toBeGreaterThan(0)->and($g->log)->not->toContain('write');
+        ->and($mount->last_checked_at)->not->toBeNull()->and($mount->usage_json['files'])->toBeGreaterThan(0)->and($g->log)->not->toContain('write')
+        ->and($lists)->toBe(1); // the count itself is the proof
 })->with([Mount::STATUS_UNTESTED, Mount::STATUS_ERROR]);
 
 it('keeps a newer file on the computer and says why, and refuses over the folder quota', function () {
