@@ -4,10 +4,12 @@ namespace Elcreator\aMount\Drivers;
 
 use Elcreator\aMount\Computer\Adapter;
 use Elcreator\aMount\Computer\Client;
+use Elcreator\aMount\Computer\ComputerFilesystem;
 use Elcreator\aMount\Computer\Gateway;
 use Elcreator\aMount\Computer\KeySource;
 use Elcreator\aMount\Computer\X25519;
 use Elcreator\aMount\Support\Lang;
+use League\Flysystem\Filesystem;
 use League\Flysystem\FilesystemAdapter;
 use RuntimeException;
 
@@ -133,6 +135,12 @@ final class ComputerDriver extends Driver
     protected function adapter(array $config, array $options): FilesystemAdapter
     {
         return new Adapter($this->client($config, $options), trim((string) ($config['share'] ?? ''), '/'));
+    }
+
+    /** The transfers of a run go on after an interruption, which Flysystem has no call for. */
+    protected function wrap(FilesystemAdapter $adapter): Filesystem
+    {
+        return $adapter instanceof Adapter ? new ComputerFilesystem($adapter) : parent::wrap($adapter);
     }
 
     /** @param array<string, mixed> $config */

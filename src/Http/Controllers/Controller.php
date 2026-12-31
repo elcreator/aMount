@@ -168,6 +168,8 @@ abstract class Controller
             'bytes_done' => (int) $run->bytes_done,
             'current_file' => $run->current_file,
             'message' => $run->message,
+            // When a run waiting for a computer is tried again.
+            'waits_until' => $run->waitsUntil() === null ? null : gmdate('c', $run->waitsUntil()),
             'target' => $run->direction === 'size' ? ($payload['target'] ?? null) : null,
             'mount' => $payload['mount'] ?? null,
             'path' => $payload['path'] ?? null,

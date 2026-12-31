@@ -119,7 +119,7 @@
     .am-badge.is-ok, .am-badge.is-uploaded, .am-badge.is-done { background: var(--am-ok-soft); color: var(--am-ok); border-color: #bfe3cd; }
     .am-badge.is-error, .am-badge.is-failed { background: var(--am-danger-soft); color: var(--am-danger); border-color: #efc9c4; }
     .am-badge.is-pending, .am-badge.is-queued, .am-badge.is-scanning, .am-badge.is-uploading, .am-badge.is-running { background: var(--am-accent-soft); color: var(--am-accent); border-color: #c4d8f5; }
-    .am-badge.is-warn, .am-badge.is-cancelled, .am-badge.is-expired, .am-badge.is-unknown { background: var(--am-warn-soft); color: var(--am-warn); border-color: #f0d9ae; }
+    .am-badge.is-warn, .am-badge.is-waiting, .am-badge.is-cancelled, .am-badge.is-expired, .am-badge.is-unknown { background: var(--am-warn-soft); color: var(--am-warn); border-color: #f0d9ae; }
 
     /* Buttons and fields */
     .am-btn {

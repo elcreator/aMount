@@ -132,28 +132,30 @@ class Client
 
     /**
      * @param array{folder: string, quota: int, used: int}|null $dest the site folder it goes into, so the computer knows this side's quota
+     * @param array{offset: int, rev: string}|null $resume what is here already, and of which version
      * @return \Generator<int, string>
      */
-    public function readChunks(string $share, string $path, ?array $dest = null): \Generator
+    public function readChunks(string $share, string $path, ?array $dest = null, ?array $resume = null, ?callable $onHead = null): \Generator
     {
-        $request = ['share' => $share, 'path' => $path];
+        $request = ['share' => $share, 'path' => $path] + ($resume === null ? [] : ['resume' => $resume]);
         $dest ??= self::$destination;
         if ($dest !== null) {
             $request['dest'] = $dest;
         }
 
-        return $this->link()->readChunks($request);
+        return $this->link()->readChunks($request, $onHead);
     }
 
     /**
      * @param resource $stream
      * @param string $onConflict "never" or "newer" - newer only when the caller may be destructive
+     * @param array{rev: string}|null $resume the version of the file sent ({@see SourceRev}); '' when it cannot be told
      * @return array<string, mixed> written / replaced / unchanged
      */
-    public function write(string $share, string $path, $stream, int $size, int $mtime, string $onConflict = 'never'): array
+    public function write(string $share, string $path, $stream, int $size, int $mtime, string $onConflict = 'never', ?array $resume = null, ?callable $onReady = null, ?callable $onPiece = null): array
     {
         return $this->link()->write(['share' => $share, 'path' => $path, 'size' => $size, 'mtime' => $mtime,
-            'onConflict' => $onConflict === 'newer' ? 'newer' : 'never'], static function () use ($stream): string {
+            'onConflict' => $onConflict === 'newer' ? 'newer' : 'never'] + ($resume === null ? [] : ['resume' => $resume]), static function () use ($stream, $onPiece): string {
                 $piece = '';
                 while (strlen($piece) < Seal::CHUNK && !feof($stream)) {
                     $read = fread($stream, Seal::CHUNK - strlen($piece));
@@ -163,8 +165,12 @@ class Client
                     $piece .= $read;
                 }
 
+                if ($onPiece !== null) {
+                    $onPiece(strlen($piece));
+                }
+
                 return $piece;
-            });
+            }, $onReady);
     }
 
     public function mkdir(string $share, string $path): void

@@ -34,6 +34,18 @@ access, and **this site's code**.
 - **Quotas, both sides**: the computer's folders have quotas (shown, checked before an upload);
   files from a computer fill a site folder only up to the mount's `site_quota_mb`, checked for
   the whole batch before anything moves.
+- **Interrupted transfers go on** from the last whole block (4 MB), in both directions, when the program on the
+  computer is new enough; an older one starts the file again, as before. Each side asks the other whether the file is still
+  the same version (size, date, and what the disk knows besides); another version starts from the beginning, and one
+  that is different at every try ends with `source_changed`. A file changed less than two seconds ago is not offered for
+  going on. After three quick tries the run waits for the computer without holding a worker, shown as *Waiting for the
+  computer*, and tries again after 5, 15 and then every 60 minutes for as long as the part is kept: 7 days since it last grew.
+  Cancelling removes the part here. What the manager may do is asked again at every try. The scheduler (`amount:tick`)
+  is what wakes a waiting run; `limits.computer_attempts` caps the tries of one file (500).
+- **Parts** of files from a computer lie in the site's `storage/amount-parts/` under random names, readable by the web server's
+  account only, and count toward the folder's quota. When storage and the destination are on different disks (or the disk knows
+  no hard links) the finished file is first copied beside its destination, which needs room for it twice; that is
+  checked before the download goes on.
 - **Connect LendSpare**: the button on the aMount page (and in the mount form) sends the manager to
   LendSpare, they sign in and allow this site (read, or read and write), and come back with a key
   of their own - the form then offers their computers in a list instead of a name to type. OAuth2

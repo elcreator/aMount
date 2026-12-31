@@ -17,6 +17,9 @@ That needs the usual one-line cron entry:
 The Mounts tab shows which queue is active and whether it looks healthy. A run whose worker died is queued again
 automatically after `limits.stale_after` seconds; every step is safe to repeat.
 
+A run whose computer is asleep or offline ([My computer](computers.md)) has the status `waiting`: it has no task in the queue, and
+`amount:tick` queues it again when it is time for the next try. It can be cancelled meanwhile.
+
 ## When something fails
 
 A failed transfer, or one that finished without some of its files, leaves one entry from the source `aMount` in the CMS

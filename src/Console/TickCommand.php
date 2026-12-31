@@ -20,9 +20,10 @@ class TickCommand extends Command
         $result = (new Runs())->tick();
 
         $this->info(sprintf(
-            '[amount:tick] started %d, skipped %d, re-queued %d, purged %d.',
+            '[amount:tick] started %d, skipped %d, woken %d, re-queued %d, purged %d.',
             $result['started'],
             $result['skipped'],
+            $result['woken'],
             $result['reaped'],
             $result['purged']
         ));

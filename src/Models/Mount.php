@@ -91,6 +91,15 @@ class Mount extends Model
             && Crypt::decrypt($this->config_enc) === null;
     }
 
+    /** The same for as long as this mount leads to the same files. Says nothing about the credentials. */
+    public function storeMark(string $salt): string
+    {
+        $credentials = $this->credentials();
+        ksort($credentials); // saving a form again may only reorder them
+
+        return hash_hmac('sha256', (string) json_encode([$this->getKey(), $this->driver, $credentials, (string) $this->option('root', '')]), $salt);
+    }
+
     public function setCredentials(array $config): void
     {
         $this->config_enc = Crypt::encrypt((string) json_encode($config, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));

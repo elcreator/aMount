@@ -121,6 +121,14 @@ ci/ .github/                 builds a full CMS with the plugin inside (Docker), 
   query); the callback proves the state and trades the code. The key is per manager
   (`ConnectedKey`, encrypted in `amount_state`) and sits between a mount's own key and the
   configured one in `KeySource`; `Mount::filesystem()` passes the owner, else `configuredBy()`.
+- **Going on with an interrupted transfer** (`Services\ComputerTransfer`, `Services\Patience`, `Computer\Part`,
+  `Computer\SourceRev`): only for the computer driver, whose filesystem is a `ComputerFilesystem`. Chunk numbers of a session
+  start at 0 while the seal uses the block's number in the file; `offset` is whole blocks and never past the last block's start.
+  Everything new is optional in the sealed JSON: no `offset` in an answer = an older program, no going on. A part holds only
+  blocks that `fsync` confirmed, with their checksum, and is kept only after a broken connection (`Patience::transient()`):
+  every other failure drops it. `Run::WAITING` is an active status without a worker: `reapStale()` leaves it alone,
+  `wakeWaiting()` queues it. Progress is the growth of the confirmed offset of one version, never bytes moved.
+  ProgressStream cannot be used there: a filtered stream does not seek reliably.
 
 - **Cloud drives without keys (`src/Cloud/`)**: `Apps` holds what an administrator sets up once (OAuth
   clients, Google service accounts with `access` admins|user|all; configuration wins over the page), `OAuth` is the

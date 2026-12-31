@@ -18,11 +18,12 @@ class Run extends Model
     public const QUEUED = 'queued';
     public const SCANNING = 'scanning';
     public const UPLOADING = 'uploading';
+    public const WAITING = 'waiting'; // for a computer that is asleep or offline; no worker holds it
     public const DONE = 'done';
     public const FAILED = 'failed';
     public const CANCELLED = 'cancelled';
 
-    public const ACTIVE = [self::QUEUED, self::SCANNING, self::UPLOADING];
+    public const ACTIVE = [self::QUEUED, self::SCANNING, self::UPLOADING, self::WAITING];
 
     protected $table = 'amount_runs';
 
@@ -87,6 +88,12 @@ class Run extends Model
         }
 
         return $out;
+    }
+
+    /** When a run that waits for a computer is tried again (unix time); null when it does not wait. */
+    public function waitsUntil(): ?int
+    {
+        return $this->status === self::WAITING ? (int) ($this->payload_json['retry']['until'] ?? 0) : null;
     }
 
     public function percent(): int
