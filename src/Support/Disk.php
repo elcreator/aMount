@@ -87,6 +87,12 @@ final class Disk
         }
     }
 
+    /** What a new file gets: the CMS setting, else what the umask leaves. */
+    public static function newFileMode(): int
+    {
+        return self::configured('new_file_permissions', 0600) ?? (0666 & ~umask());
+    }
+
     /**
      * Set explicitly, because the umask cuts what mkdir() is given. The parent's group
      * permissions and setgid are kept: the page and the queue worker may be two accounts that

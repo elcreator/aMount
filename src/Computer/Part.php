@@ -301,7 +301,7 @@ final class Part
 
                 // A free name is taken by a second link, which never replaces a file that just appeared.
                 if ($free && self::link($beside, $target)) {
-                    @chmod($target, 0666 & ~umask());
+                    @chmod($target, Disk::newFileMode()); // in one step: never wider than it is to be
 
                     return $target;
                 }
@@ -318,7 +318,7 @@ final class Part
                 }
 
                 if (@rename($beside, $target)) {
-                    @chmod($target, 0666 & ~umask());
+                    @chmod($target, Disk::newFileMode()); // in one step: never wider than it is to be
 
                     return $target;
                 }

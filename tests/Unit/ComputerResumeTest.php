@@ -678,6 +678,8 @@ it('does not go on after a wait when the rule or the mount leads elsewhere by th
         $rule->update(['remote_prefix' => 'elsewhere']);
     } elseif ($what === 'folder') {
         $rule->update(['local_path' => 'assets/files/other']);
+    } elseif ($what === 'store') {
+        $rule->update(['mount_id' => amountMount()->getKey()]); // not a computer at all
     } else {
         $mount->setCredentials(['share' => 'other'] + $mount->credentials());
         $mount->save();
@@ -686,7 +688,7 @@ it('does not go on after a wait when the rule or the mount leads elsewhere by th
     $run = wake($run);
     expect($run->status)->toBe(Run::FAILED)->and($run->message)->toContain('was changed')->and($c->sessions)->toHaveCount($sessions)
         ->and(file_exists(amountSitePath('assets/files/up/a.bin')))->toBeTrue();
-})->with(['rule', 'folder', 'mount']);
+})->with(['rule', 'folder', 'store', 'mount']);
 
 it('replaces nothing when the file appears just after the name was decided', function () {
     breakingComputer();
