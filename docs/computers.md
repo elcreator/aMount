@@ -40,7 +40,8 @@ access, and **this site's code**.
   that is different at every try ends with `source_changed`. A file changed less than two seconds ago is not offered for
   going on. After three quick tries the run waits for the computer without holding a worker, shown as *Waiting for the
   computer*, and tries again after 5, 15 and then every 60 minutes for as long as the part is kept: 7 days since it last grew.
-  Cancelling removes the part here. What the manager may do is asked again at every try. The scheduler (`amount:tick`)
+  It does not wait any longer once the computer answers: to **Test**, to **Recalculate** or to another transfer of the same
+  mount. **Try now** next to the run tries at once. Cancelling removes the part here. What the manager may do is asked again at every try. The scheduler (`amount:tick`)
   is what wakes a waiting run; `limits.computer_attempts` caps the tries of one file (500).
 - **Parts** of files from a computer lie in the site's `storage/amount-parts/` under random names, readable by the web server's
   account only, and count toward the folder's quota. When storage and the destination are on different disks (or the disk knows

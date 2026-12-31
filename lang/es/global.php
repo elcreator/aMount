@@ -432,6 +432,8 @@ return [
     'ui_run_current' => 'Ahora: :file',
     'ui_run_waiting' => 'Esperando a un worker',
     'ui_run_away' => 'El ordenador está en suspensión o sin conexión. Próximo intento: :when',
+    'ui_run_retry' => 'Intentar ahora',
+    'ui_run_retrying' => 'Intentando conectar con el ordenador.',
     'ui_run_finished_ago' => 'terminó :when',
     'ui_run_finished' => ':name: :status',
     'ui_run_cancelling' => 'Cancelando la ejecución.',

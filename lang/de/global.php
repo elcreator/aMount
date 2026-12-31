@@ -432,6 +432,8 @@ return [
     'ui_run_current' => 'Aktuell: :file',
     'ui_run_waiting' => 'Wartet auf einen Worker',
     'ui_run_away' => 'Der Computer ist im Ruhezustand oder offline. Nächster Versuch: :when',
+    'ui_run_retry' => 'Jetzt versuchen',
+    'ui_run_retrying' => 'Es wird versucht, den Computer zu erreichen.',
     'ui_run_finished_ago' => 'beendet :when',
     'ui_run_finished' => ':name: :status',
     'ui_run_cancelling' => 'Der Lauf wird abgebrochen.',

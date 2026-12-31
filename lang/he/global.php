@@ -432,6 +432,8 @@ return [
     'ui_run_current' => 'כעת: :file',
     'ui_run_waiting' => 'ממתין לעובד',
     'ui_run_away' => 'המחשב במצב שינה או לא מחובר. הניסיון הבא: :when',
+    'ui_run_retry' => 'ניסיון עכשיו',
+    'ui_run_retrying' => 'מנסה להתחבר למחשב.',
     'ui_run_finished_ago' => 'הסתיים :when',
     'ui_run_finished' => ':name: :status',
     'ui_run_cancelling' => 'מבטל את ההרצה.',

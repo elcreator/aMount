@@ -432,6 +432,8 @@ return [
     'ui_run_current' => 'Teraz: :file',
     'ui_run_waiting' => 'Oczekiwanie na proces',
     'ui_run_away' => 'Komputer jest uśpiony lub offline. Następna próba: :when',
+    'ui_run_retry' => 'Spróbuj teraz',
+    'ui_run_retrying' => 'Próba połączenia z komputerem.',
     'ui_run_finished_ago' => 'zakończono :when',
     'ui_run_finished' => ':name: :status',
     'ui_run_cancelling' => 'Anulowanie uruchomienia.',

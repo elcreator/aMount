@@ -26,6 +26,9 @@ interface Queue
      * Hand the run to a worker and record where it went in `runs.queue` and
      * `runs.task_id`. Must be safe to call twice for the same run (a retry of
      * an abandoned run is exactly that).
+     *
+     * @param bool $afterWait the run was waiting: a task of it that still runs is only ending, and
+     *        does not carry it any further
      */
-    public function dispatch(Run $run): void;
+    public function dispatch(Run $run, bool $afterWait = false): void;
 }

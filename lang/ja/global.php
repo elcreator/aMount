@@ -432,6 +432,8 @@ return [
     'ui_run_current' => '処理中: :file',
     'ui_run_waiting' => 'ワーカーを待機中',
     'ui_run_away' => 'コンピューターがスリープ中かオフラインです。次の試行: :when',
+    'ui_run_retry' => '今すぐ試行',
+    'ui_run_retrying' => 'コンピューターへの接続を試みています。',
     'ui_run_finished_ago' => ':when に完了',
     'ui_run_finished' => ':name: :status',
     'ui_run_cancelling' => '実行をキャンセルしています。',

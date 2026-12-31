@@ -432,6 +432,8 @@ return [
     'ui_run_current' => 'No: :file',
     'ui_run_waiting' => 'Ventar på ein arbeidar',
     'ui_run_away' => 'Datamaskina er i dvale eller fråkopla. Neste forsøk: :when',
+    'ui_run_retry' => 'Prøv no',
+    'ui_run_retrying' => 'Prøver å få kontakt med datamaskina.',
     'ui_run_finished_ago' => 'ferdig :when',
     'ui_run_finished' => ':name: :status',
     'ui_run_cancelling' => 'Avbryt køyringa.',

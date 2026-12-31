@@ -432,6 +432,8 @@ return [
     'ui_run_current' => 'اکنون: :file',
     'ui_run_waiting' => 'در انتظار پردازشگر (worker)',
     'ui_run_away' => 'رایانه در حالت خواب یا آفلاین است. تلاش بعدی: :when',
+    'ui_run_retry' => 'اکنون تلاش کنید',
+    'ui_run_retrying' => 'در حال تلاش برای اتصال به رایانه.',
     'ui_run_finished_ago' => 'پایان یافت :when',
     'ui_run_finished' => ':name: :status',
     'ui_run_cancelling' => 'در حال لغو اجرا.',

@@ -432,6 +432,8 @@ return [
     'ui_run_current' => 'Agora: :file',
     'ui_run_waiting' => 'A aguardar um processo',
     'ui_run_away' => 'O computador está em suspensão ou offline. Próxima tentativa: :when',
+    'ui_run_retry' => 'Tentar agora',
+    'ui_run_retrying' => 'A tentar contactar o computador.',
     'ui_run_finished_ago' => 'concluído :when',
     'ui_run_finished' => ':name: :status',
     'ui_run_cancelling' => 'A cancelar a execução.',

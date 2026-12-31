@@ -328,6 +328,10 @@ final class Mounts
         $mount->last_checked_at = \Illuminate\Support\Carbon::now();
         $mount->save();
 
+        if ($result['ok']) {
+            (new Runs())->computerAnswered($mount);
+        }
+
         return $result;
     }
 

@@ -127,7 +127,7 @@ ci/ .github/                 builds a full CMS with the plugin inside (Docker), 
   Everything new is optional in the sealed JSON: no `offset` in an answer = an older program, no going on. A part holds only
   blocks that `fsync` confirmed, with their checksum, and is kept only after a broken connection (`Patience::transient()`):
   every other failure drops it. `Run::WAITING` is an active status without a worker: `reapStale()` leaves it alone,
-  `wakeWaiting()` queues it. Progress is the growth of the confirmed offset of one version, never bytes moved.
+  `wakeWaiting()` queues it, `retryNow()` when a person asks, `computerAnswered()` when a test, a count or another run of the mount succeeded. Progress is the growth of the confirmed offset of one version, never bytes moved.
   ProgressStream cannot be used there: a filtered stream does not seek reliably.
 
 - **Cloud drives without keys (`src/Cloud/`)**: `Apps` holds what an administrator sets up once (OAuth

@@ -11,7 +11,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 /**
- * Activity: the list the page polls while something is running, one run, and cancel.
+ * Activity: the list the page polls while something is running, one run, cancel, and trying a waiting one now.
  */
 class RunController extends Controller
 {
@@ -53,6 +53,17 @@ class RunController extends Controller
             if ($run->isActive()) {
                 (new Runs())->cancel($run);
             }
+
+            return ['run' => $this->presentRun($run->fresh())];
+        });
+    }
+
+    /** For a run that waits for a computer; any other is answered as it is. */
+    public function retry(string $uuid): JsonResponse
+    {
+        return $this->respond(function () use ($uuid) {
+            $run = $this->find($uuid);
+            (new Runs())->retryNow($run);
 
             return ['run' => $this->presentRun($run->fresh())];
         });

@@ -432,6 +432,8 @@ return [
     'ui_run_current' => 'Nyní: :file',
     'ui_run_waiting' => 'Čeká na worker',
     'ui_run_away' => 'Počítač spí nebo je offline. Další pokus: :when',
+    'ui_run_retry' => 'Zkusit nyní',
+    'ui_run_retrying' => 'Probíhá pokus o spojení s počítačem.',
     'ui_run_finished_ago' => 'dokončeno :when',
     'ui_run_finished' => ':name: :status',
     'ui_run_cancelling' => 'Běh se ruší.',

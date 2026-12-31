@@ -432,6 +432,8 @@ return [
     'ui_run_current' => 'Nu: :file',
     'ui_run_waiting' => 'Väntar på en worker',
     'ui_run_away' => 'Datorn är i viloläge eller offline. Nästa försök: :when',
+    'ui_run_retry' => 'Försök nu',
+    'ui_run_retrying' => 'Försöker nå datorn.',
     'ui_run_finished_ago' => 'slutfördes :when',
     'ui_run_finished' => ':name: :status',
     'ui_run_cancelling' => 'Avbryter körningen.',

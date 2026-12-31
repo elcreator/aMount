@@ -432,6 +432,8 @@ return [
     'ui_run_current' => 'Сега: :file',
     'ui_run_waiting' => 'Изчаква изпълнител',
     'ui_run_away' => 'Компютърът е в режим на заспиване или извън линия. Следващ опит: :when',
+    'ui_run_retry' => 'Опитайте сега',
+    'ui_run_retrying' => 'Опит за връзка с компютъра.',
     'ui_run_finished_ago' => 'приключило :when',
     'ui_run_finished' => ':name: :status',
     'ui_run_cancelling' => 'Изпълнението се отменя.',

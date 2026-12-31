@@ -432,6 +432,8 @@ return [
     'ui_run_current' => 'Зараз: :file',
     'ui_run_waiting' => 'Чакае выканаўцу',
     'ui_run_away' => 'Камп’ютар у рэжыме сну або афлайн. Наступная спроба: :when',
+    'ui_run_retry' => 'Паспрабаваць зараз',
+    'ui_run_retrying' => 'Спроба звязацца з камп’ютарам.',
     'ui_run_finished_ago' => 'завершана :when',
     'ui_run_finished' => ':name: :status',
     'ui_run_cancelling' => 'Выкананне скасоўваецца.',
