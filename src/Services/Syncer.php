@@ -331,7 +331,8 @@ final class Syncer
         // tested" or show an old error. Elsewhere the test also writes, which reading does not prove.
         if ($target === 'mount' && $mount->status !== Mount::STATUS_OK && Drivers::get($mount->driver)->testsByReading($mount->credentials())) {
             if ($files > 0) {
-                Mount::query()->whereKey($mount->getKey())->update(['status' => Mount::STATUS_OK, 'last_error' => null, 'last_checked_at' => now()]);
+                // Not when somebody gave it other settings meanwhile: those were not tried.
+                Mount::query()->whereKey($mount->getKey())->where('config_enc', $mount->config_enc)->update(['status' => Mount::STATUS_OK, 'last_error' => null, 'last_checked_at' => now()]);
             } else {
                 // An empty folder and one that was never shared list alike; the test tells them apart.
                 (new Mounts(Actor::for($principal->id)))->test($mount->refresh());
