@@ -363,6 +363,21 @@ class Runs
         return $this->wake($run, ['payload_json' => json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)]);
     }
 
+    /**
+     * The computer of this mount just answered - to a test, a count or another transfer: the runs
+     * that wait for it have nothing left to wait for.
+     */
+    public function computerAnswered(Mount $mount): int
+    {
+        $woken = 0;
+
+        foreach (Run::query()->where('status', Run::WAITING)->whereIn('rule_id', Rule::query()->select('id')->where('mount_id', $mount->getKey()))->get() as $run) {
+            $woken += $this->retryNow($run) ? 1 : 0;
+        }
+
+        return $woken;
+    }
+
     /** @param array<string, string> $with more columns to store with the change */
     private function wake(Run $run, array $with = []): bool
     {

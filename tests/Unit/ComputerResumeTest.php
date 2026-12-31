@@ -834,6 +834,33 @@ it('tries at once when the manager asks, and starts with the short waits again',
     expect($retry()[1]['run']['status'])->toBe(Run::DONE);
 });
 
+it('waits no longer once the computer answered to something else on the same mount', function (string $what) {
+    config(['cms.settings.aMount.queue.driver' => 'system']);
+    $c = breakingComputer(['a.bin' => blocks(2 * BLOCK), 'b.bin' => 'b']);
+    $mount = computerMount();
+    $elsewhere = computerMount();
+    $c->breaks = array_merge([1], array_fill(0, 12, 0));
+    amountDrive($run = fetchRun($mount));
+    amountDrive($foreign = fetchRun($elsewhere));
+    expect($run->refresh()->status)->toBe(Run::WAITING)->and($foreign->refresh()->status)->toBe(Run::WAITING);
+
+    // No answer, no wake.
+    $c->offline = true;
+    expect((new Mounts(Actor::for(2)))->test($mount)['ok'])->toBeFalse()->and($run->refresh()->status)->toBe(Run::WAITING);
+    $c->offline = false;
+    $c->breaks = [];
+
+    match ($what) {
+        'test' => (new Mounts(Actor::for(2)))->test($mount),
+        'count' => amountDrive((new Runs())->measure($mount, 2)),
+        'transfer' => amountDrive(fetchRun($mount, 'b.bin')),
+    };
+    expect($run->refresh()->status)->toBe(Run::UPLOADING)->and($foreign->refresh()->status)->toBe(Run::WAITING)
+        ->and(SystemCliTask::query()->where('target', $run->uuid)->where('status', 'queued')->count())->toBeGreaterThan(0);
+    amountDrive($run);
+    expect($run->refresh()->status)->toBe(Run::DONE);
+})->with(['test', 'count', 'transfer']);
+
 it('can be cancelled while it waits, which removes its part', function () {
     $c = breakingComputer(['a.bin' => blocks(2 * BLOCK)]);
     $c->breaks = [1, 0, 0, 0, 0];

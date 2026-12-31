@@ -84,7 +84,7 @@ final class Syncer
             $context = $this->context();
 
             if ($this->run->isDownload()) {
-                return (new Transfer(
+                return $this->ended($context['mount'], (new Transfer(
                     $this->run,
                     $context['rule'],
                     $context['mount'],
@@ -94,7 +94,7 @@ final class Syncer
                     $this->report,
                     $this->heartbeatEvery,
                     fn (): array => $this->contextAgain()
-                ))->work($deadline);
+                ))->work($deadline));
             }
 
             if ($this->run->status !== Run::UPLOADING) {
@@ -103,7 +103,7 @@ final class Syncer
                 }
             }
 
-            return $this->upload($context, $deadline);
+            return $this->ended($context['mount'], $this->upload($context, $deadline));
         } catch (ComputerAway $e) {
             $message = 'Waiting for the computer: ' . $e->getMessage();
 
@@ -129,6 +129,16 @@ final class Syncer
 
             return true;
         }
+    }
+
+    /** A run that moved files has shown that the computer is there: others may wait for the same one. */
+    private function ended(Mount $mount, bool $final): bool
+    {
+        if ($final && $this->run->refresh()->status === Run::DONE && $this->run->files_done > 0) {
+            (new Runs())->computerAnswered($mount);
+        }
+
+        return $final;
     }
 
     /**
@@ -393,6 +403,10 @@ final class Syncer
             'finished_at' => now(),
         ]);
         $this->emit($message);
+
+        if ($target !== 'local') {
+            (new Runs())->computerAnswered($mount);
+        }
 
         return true;
     }

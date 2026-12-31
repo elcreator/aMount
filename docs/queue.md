@@ -18,7 +18,7 @@ The Mounts tab shows which queue is active and whether it looks healthy. A run w
 automatically after `limits.stale_after` seconds; every step is safe to repeat.
 
 A run whose computer is asleep or offline ([My computer](computers.md)) has the status `waiting`: it has no task in the queue, and
-`amount:tick` queues it again when it is time for the next try. **Try now** queues it at once. It can be cancelled meanwhile.
+`amount:tick` queues it again when it is time for the next try. A successful **Test**, count or transfer of the same mount, or **Try now**, queues it at once. It can be cancelled meanwhile.
 
 ## When something fails
 
