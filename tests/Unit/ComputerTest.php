@@ -18,6 +18,7 @@ use Elcreator\aMount\Services\AmountException;
 use Elcreator\aMount\Services\Delivery;
 use Elcreator\aMount\Services\Mounts;
 use Elcreator\aMount\Services\Rules;
+use Elcreator\aMount\Services\Runs;
 use Elcreator\aMount\Services\Transfer;
 use League\Flysystem\Filesystem;
 use Symfony\Component\HttpFoundation\Request;
@@ -258,6 +259,42 @@ it('tests a computer mount by reading only: it writes nothing into the folders',
     expect(iterator_count(new RecursiveIteratorIterator(new RecursiveDirectoryIterator($g->root, FilesystemIterator::SKIP_DOTS))))->toBe($before)
         ->and($g->log)->not->toContain('write');
 });
+
+it('shows a computer mount as working once it was measured, without a separate test', function (string $before) {
+    amountUser(2);
+    $g = computerSetup();
+    $g->approved[] = Seal::b64url(SiteIdentity::publicKey());
+    $mount = (new Mounts(Actor::for(2)))->create(['name' => 'mypc', 'driver' => 'ai-computer', 'config' => ['computer' => 'mypc', 'share' => 'sqlbackups']]);
+    $mount->update(['status' => $before, 'last_error' => $before === Mount::STATUS_ERROR ? 'was offline' : null]);
+    $run = (new Runs())->measure($mount, 2);
+    $g->log = [];
+    amountDrive($run);
+    $lists = count(array_keys($g->log, 'list'));
+    $mount->refresh();
+    expect($run->refresh()->status)->toBe(Run::DONE)->and($mount->status)->toBe(Mount::STATUS_OK)->and($mount->last_error)->toBeNull()
+        ->and($mount->last_checked_at)->not->toBeNull()->and($mount->usage_json['files'])->toBeGreaterThan(0)->and($g->log)->not->toContain('write')
+        ->and($lists)->toBe(1); // the count itself is the proof
+})->with([Mount::STATUS_UNTESTED, Mount::STATUS_ERROR]);
+
+it('does not call settings working that were changed or failed a test while they were measured', function (array $change, string $after) {
+    amountUser(2);
+    $g = computerSetup();
+    $g->approved[] = Seal::b64url(SiteIdentity::publicKey());
+    $mount = (new Mounts(Actor::for(2)))->create(['name' => 'mypc', 'driver' => 'ai-computer', 'config' => ['computer' => 'mypc', 'share' => 'sqlbackups']]);
+    $run = (new Runs())->measure($mount, 2);
+    $edited = false;
+    $syncer = new Elcreator\aMount\Services\Syncer($run, function () use ($mount, $change, &$edited) {
+        $edited = true;
+        $change === [] && $mount->setCredentials(['share' => 'other'] + $mount->credentials());
+        $mount->forceFill($change)->save();
+    });
+    $syncer->heartbeatEvery = 0.0;
+    $syncer->work();
+    expect($edited)->toBeTrue()->and($run->refresh()->status)->toBe(Run::DONE)->and($mount->fresh()->status)->toBe($after);
+})->with([
+    'other settings' => [[], Mount::STATUS_UNTESTED],
+    'a failed test' => [['status' => Mount::STATUS_ERROR, 'last_checked_at' => '2030-01-01 00:00:00'], Mount::STATUS_ERROR],
+]);
 
 it('keeps a newer file on the computer and says why, and refuses over the folder quota', function () {
     $g = computerSetup();

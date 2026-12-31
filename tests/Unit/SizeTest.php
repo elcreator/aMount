@@ -265,3 +265,12 @@ it('refuses to measure the same thing twice at once', function () {
 
     expect(fn () => (new Runs())->measure($mount, $admin))->toThrow(RuntimeException::class, 'already');
 });
+
+it('leaves the status alone where the connection test also writes: reading does not prove that', function () {
+    $admin = amountAdmin();
+    $mount = amountMount();
+    amountPutRemote($mount, ['a.bin' => 3]);
+    $mount->update(['status' => Mount::STATUS_UNTESTED]);
+
+    expect(amountMeasure($mount, $admin)->status)->toBe(Run::DONE)->and($mount->fresh()->status)->toBe(Mount::STATUS_UNTESTED);
+});
