@@ -834,6 +834,18 @@ it('tries at once when the manager asks, and starts with the short waits again',
     expect($retry()[1]['run']['status'])->toBe(Run::DONE);
 });
 
+it('is queued even while the task that gave up on it has not ended yet', function () {
+    config(['cms.settings.aMount.queue.driver' => 'system']);
+    $c = breakingComputer(['a.bin' => blocks(2 * BLOCK)]);
+    $c->breaks = [1, 0, 0, 0];
+    $run = fetchRun(computerMount());
+    $task = SystemCliTask::query()->where('target', $run->uuid)->first() ?? SystemQueue::enqueue($run);
+    $task->update(['status' => 'running']);
+    amountDrive($run);
+    expect($run->refresh()->status)->toBe(Run::WAITING)->and((new Runs())->retryNow($run))->toBeTrue()
+        ->and(SystemCliTask::query()->where('target', $run->uuid)->where('status', 'queued')->count())->toBe(1);
+});
+
 it('waits no longer once the computer answered to something else on the same mount', function (string $what) {
     config(['cms.settings.aMount.queue.driver' => 'system']);
     $c = breakingComputer(['a.bin' => blocks(2 * BLOCK), 'b.bin' => 'b']);

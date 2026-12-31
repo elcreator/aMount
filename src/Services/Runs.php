@@ -392,7 +392,7 @@ class Runs
         $run->refresh();
 
         try {
-            Dispatcher::dispatch($run);
+            Dispatcher::dispatch($run, true);
 
             return true;
         } catch (Throwable $e) {

@@ -62,7 +62,7 @@ final class STaskQueue implements Queue
             : ['ok' => true, 'message' => 'sTask is installed; the aMount worker is registered on first use.'];
     }
 
-    public function dispatch(Run $run): void
+    public function dispatch(Run $run, bool $afterWait = false): void
     {
         if (!$this->available()) {
             throw new RuntimeException('sTask is not installed.');
@@ -75,12 +75,12 @@ final class STaskQueue implements Queue
 
         // sTask returns the running task for identical meta. For a run whose
         // heartbeat stopped that task is a corpse; fail it so a fresh one can
-        // be created.
+        // be created. The one of a run that waited has nothing left to do but end.
         $duplicate = sTaskModel::findActiveDuplicate(self::IDENTIFIER, 'make', ['run_uuid' => (string) $run->uuid]);
 
         if ($duplicate !== null && (int) $duplicate->status !== sTaskModel::TASK_STATUS_QUEUED
-            && ($run->heartbeat_at === null || $run->heartbeat_at->lessThan($stale))) {
-            $duplicate->markAsFailed('Abandoned: the worker stopped reporting.');
+            && ($afterWait || $run->heartbeat_at === null || $run->heartbeat_at->lessThan($stale))) {
+            $duplicate->markAsFailed($afterWait ? 'The run goes on in a new task.' : 'Abandoned: the worker stopped reporting.');
         }
 
         $task = $worker->createTask('make', ['run_uuid' => (string) $run->uuid]);

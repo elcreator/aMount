@@ -36,9 +36,10 @@ final class Dispatcher
         }
     }
 
-    public static function dispatch(Run $run): void
+    /** @param bool $afterWait see {@see Queue::dispatch()} */
+    public static function dispatch(Run $run, bool $afterWait = false): void
     {
-        static::driver()->dispatch($run);
+        static::driver()->dispatch($run, $afterWait);
     }
 
     /**

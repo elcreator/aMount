@@ -58,9 +58,9 @@ final class SystemQueue implements Queue
         ];
     }
 
-    public function dispatch(Run $run): void
+    public function dispatch(Run $run, bool $afterWait = false): void
     {
-        $task = static::enqueue($run);
+        $task = static::enqueue($run, null, $afterWait);
 
         Run::query()->whereKey($run->getKey())->update([
             'queue' => $this->name(),
@@ -78,13 +78,13 @@ final class SystemQueue implements Queue
      * the caller, report a successor that does not exist, and stop the run dead
      * after its first slice.
      */
-    public static function enqueue(Run $run, ?int $exceptTaskId = null): ?SystemCliTask
+    public static function enqueue(Run $run, ?int $exceptTaskId = null, bool $afterWait = false): ?SystemCliTask
     {
         if ($run->isFinished()) {
             return null;
         }
 
-        $existing = static::pendingTaskFor($run, $exceptTaskId);
+        $existing = static::pendingTaskFor($run, $exceptTaskId, $afterWait);
 
         if ($existing !== null) {
             return $existing;
@@ -129,14 +129,14 @@ final class SystemQueue implements Queue
      * `stale_after` belongs to a dead worker and does not count; otherwise an
      * abandoned run could never be queued again.
      */
-    public static function pendingTaskFor(Run $run, ?int $exceptTaskId = null): ?SystemCliTask
+    public static function pendingTaskFor(Run $run, ?int $exceptTaskId = null, bool $queuedOnly = false): ?SystemCliTask
     {
         $alive = Carbon::now()->subSeconds(max(60, (int) Config::limit('stale_after', 900)));
 
         return SystemCliTask::query()
             ->where('type', SyncHandler::TYPE)
             ->where('target', (string) $run->uuid)
-            ->whereIn('status', ['queued', 'picked', 'running'])
+            ->whereIn('status', $queuedOnly ? ['queued'] : ['queued', 'picked', 'running'])
             ->when($exceptTaskId !== null, static fn ($query) => $query->where('id', '!=', $exceptTaskId))
             ->where(function ($query) use ($alive) {
                 $query->where('status', 'queued')->orWhere('updated_at', '>=', $alive);
