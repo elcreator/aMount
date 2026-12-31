@@ -432,6 +432,8 @@ return [
     'ui_run_current' => 'En cours : :file',
     'ui_run_waiting' => 'En attente d\'un worker',
     'ui_run_away' => 'L\'ordinateur est en veille ou hors ligne. Prochain essai : :when',
+    'ui_run_retry' => 'Essayer maintenant',
+    'ui_run_retrying' => 'Tentative de connexion à l\'ordinateur.',
     'ui_run_finished_ago' => 'terminée :when',
     'ui_run_finished' => ':name : :status',
     'ui_run_cancelling' => 'Annulation de l\'exécution.',

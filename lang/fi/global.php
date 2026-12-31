@@ -432,6 +432,8 @@ return [
     'ui_run_current' => 'Nyt: :file',
     'ui_run_waiting' => 'Odottaa käsittelijää (worker)',
     'ui_run_away' => 'Tietokone on lepotilassa tai ei verkossa. Seuraava yritys: :when',
+    'ui_run_retry' => 'Yritä nyt',
+    'ui_run_retrying' => 'Yritetään saada yhteys tietokoneeseen.',
     'ui_run_finished_ago' => 'valmistui :when',
     'ui_run_finished' => ':name: :status',
     'ui_run_cancelling' => 'Peruutetaan ajoa.',

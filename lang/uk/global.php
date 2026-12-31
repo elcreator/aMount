@@ -432,6 +432,8 @@ return [
     'ui_run_current' => 'Зараз: :file',
     'ui_run_waiting' => 'Очікування обробника',
     'ui_run_away' => 'Комп\'ютер спить або офлайн. Наступна спроба: :when',
+    'ui_run_retry' => 'Спробувати зараз',
+    'ui_run_retrying' => 'Спроба зв\'язатися з комп\'ютером.',
     'ui_run_finished_ago' => 'завершено :when',
     'ui_run_finished' => ':name: :status',
     'ui_run_cancelling' => 'Скасування запуску.',

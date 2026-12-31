@@ -432,6 +432,8 @@ return [
     'ui_run_current' => 'Nu: :file',
     'ui_run_waiting' => 'Wacht op een worker',
     'ui_run_away' => 'De computer slaapt of is offline. Volgende poging: :when',
+    'ui_run_retry' => 'Nu proberen',
+    'ui_run_retrying' => 'Er wordt geprobeerd de computer te bereiken.',
     'ui_run_finished_ago' => 'voltooid :when',
     'ui_run_finished' => ':name: :status',
     'ui_run_cancelling' => 'De uitvoering wordt geannuleerd.',

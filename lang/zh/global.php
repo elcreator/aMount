@@ -432,6 +432,8 @@ return [
     'ui_run_current' => '当前：:file',
     'ui_run_waiting' => '等待进程接手',
     'ui_run_away' => '电脑处于睡眠状态或离线。下次尝试：:when',
+    'ui_run_retry' => '立即尝试',
+    'ui_run_retrying' => '正在尝试连接电脑。',
     'ui_run_finished_ago' => '完成于 :when',
     'ui_run_finished' => ':name：:status',
     'ui_run_cancelling' => '正在取消运行。',

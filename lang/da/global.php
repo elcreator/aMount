@@ -432,6 +432,8 @@ return [
     'ui_run_current' => 'Nu: :file',
     'ui_run_waiting' => 'Venter på en worker',
     'ui_run_away' => 'Computeren er i dvale eller offline. Næste forsøg: :when',
+    'ui_run_retry' => 'Prøv nu',
+    'ui_run_retrying' => 'Forsøger at få forbindelse til computeren.',
     'ui_run_finished_ago' => 'afsluttet :when',
     'ui_run_finished' => ':name: :status',
     'ui_run_cancelling' => 'Annullerer kørslen.',

@@ -432,6 +432,8 @@ return [
     'ui_run_current' => 'İndi: :file',
     'ui_run_waiting' => 'İşçi gözlənilir',
     'ui_run_away' => 'Kompüter yuxu rejimindədir və ya oflayndır. Növbəti cəhd: :when',
+    'ui_run_retry' => 'İndi cəhd et',
+    'ui_run_retrying' => 'Kompüterə qoşulmağa cəhd edilir.',
     'ui_run_finished_ago' => 'bitdi: :when',
     'ui_run_finished' => ':name: :status',
     'ui_run_cancelling' => 'İcra ləğv edilir.',
