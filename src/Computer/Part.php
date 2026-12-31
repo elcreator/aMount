@@ -287,8 +287,7 @@ final class Part
                 throw new RuntimeException('Size mismatch after download: expected ' . $size . ' bytes, got ' . (int) @filesize($beside) . '.');
             }
 
-            @chmod($beside, 0666 & ~umask());
-
+            // Still 0600: the folder may be served, and this name is nobody's to read. Opened up once in place.
             for ($try = 0; $try < 3; $try++) {
                 clearstatcache();
                 $target = $decide();
@@ -297,6 +296,8 @@ final class Part
 
                 // A free name is taken by a second link, which never replaces a file that just appeared.
                 if ($free && self::link($beside, $target)) {
+                    @chmod($target, 0666 & ~umask());
+
                     return $target;
                 }
 
@@ -312,6 +313,8 @@ final class Part
                 }
 
                 if (@rename($beside, $target)) {
+                    @chmod($target, 0666 & ~umask());
+
                     return $target;
                 }
 

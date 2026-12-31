@@ -689,6 +689,24 @@ it('does not go on after a wait when the rule or the mount leads elsewhere by th
         ->and(file_exists(amountSitePath('assets/files/up/a.bin')))->toBeTrue();
 })->with(['rule', 'folder', 'mount']);
 
+it('lets nobody read the finished file until it has its own name', function (bool $links) {
+    breakingComputer(['a.bin' => blocks(BLOCK + 9)]);
+    $modes = [];
+    Part::$link = function (string $from, string $to) use (&$modes, $links): bool {
+        if (str_ends_with($to, '/a.bin')) {
+            clearstatcache();
+            $modes[] = fileperms($from) & 0777;
+        }
+
+        return $links && @link($from, $to);
+    };
+    $run = fetchRun(computerMount());
+    amountDrive($run);
+    clearstatcache();
+    expect($run->refresh()->status)->toBe(Run::DONE)->and($modes)->toBe([0600])
+        ->and(fileperms(amountSitePath('assets/files/in/a.bin')) & 0777)->not->toBe(0600);
+})->with(['links' => true, 'no links' => false]);
+
 it('keeps a file that appeared while the finished one was copied from another disk', function () {
     breakingComputer(['a.bin' => blocks(BLOCK + 9)]);
     $finished = false;
