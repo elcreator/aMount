@@ -94,8 +94,12 @@ class Mount extends Model
     /** Whether another reading of this mount still leads to the same files. */
     public function sameStore(self $other): bool
     {
+        [$mine, $theirs] = [$this->credentials(), $other->credentials()];
+        ksort($mine); // saving a form again may only reorder them
+        ksort($theirs);
+
         return $this->getKey() === $other->getKey() && $this->driver === $other->driver
-            && $this->credentials() === $other->credentials() && $this->option('root') === $other->option('root');
+            && $mine === $theirs && $this->option('root') === $other->option('root');
     }
 
     public function setCredentials(array $config): void

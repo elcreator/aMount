@@ -650,14 +650,14 @@ final class Transfer
 
         // Asked when the computer has said how large the file is now, before a byte of it moves,
         // and again before it takes its name: others may have filled the folder meanwhile.
-        $room = function (int $size, string $target, string $part) use ($quota, $to, $folder, $measured, &$replacing): void {
+        $room = function (int $size, string $target, string $part, bool $last = false) use ($quota, $to, $folder, $measured, &$replacing): void {
             $replacing = is_file($target) ? (int) filesize($target) : 0;
 
             if ($quota === null || $to === null) {
                 return;
             }
 
-            if ($this->folderUsed === null || time() - $this->folderMeasured > self::MEASURED_FOR) {
+            if ($last || $this->folderUsed === null || time() - $this->folderMeasured > self::MEASURED_FOR) {
                 [$this->folderUsed, $this->folderMeasured] = [$measured(), time()];
             }
 

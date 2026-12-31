@@ -645,6 +645,24 @@ it('asks the quota with the size the file has now, and again before it takes its
     expect($run->files_done)->toBe(0)->and(json_encode($run->payload_json))->toContain('quota_exceeded')->and(partFiles())->toBe([]);
 });
 
+it('measures the folder anew before a file takes its name, however recent the last figure is', function () {
+    $c = breakingComputer(['a.bin' => blocks(3 * BLOCK)]);
+    $run = fetchRun(computerMount(['site_quota_mb' => 13]));
+    $c->onBlock = fn (int $n) => $n === 1 && amountSite(['assets/files/in/other.bin' => blocks(BLOCK)]);
+    amountDrive($run);
+    expect($run->refresh()->files_done)->toBe(0)->and(json_encode($run->payload_json))->toContain('quota_exceeded')
+        ->and(file_exists(amountSitePath('assets/files/in/a.bin')))->toBeFalse()->and(partFiles())->toBe([]);
+});
+
+it('takes a mount saved again with nothing changed for the same store', function () {
+    $mount = computerMount();
+    $again = $mount->fresh();
+    $again->setCredentials(array_reverse($mount->credentials(), true));
+    expect($mount->sameStore($again))->toBeTrue();
+    $again->setCredentials(['share' => 'other'] + $mount->credentials());
+    expect($mount->sameStore($again))->toBeFalse();
+});
+
 it('does not replace a file that took the name while the rest was coming', function () {
     $c = breakingComputer(['a.bin' => blocks(2 * BLOCK)]);
     $run = fetchRun(computerMount(), 'a.bin', ['on_conflict' => 'skip']);

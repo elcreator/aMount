@@ -28,7 +28,7 @@ final class ComputerTransfer
      * @param string $folder the site folder whose quota the file counts toward
      * @param Closure(bool $again): array{0: ComputerFilesystem, 1: string} $where the computer and
      *        the file to write, or an exception when it may not be written (any more)
-     * @param Closure(int $size, string $target, string $part): void $quota
+     * @param Closure(int $size, string $target, string $part, bool $last): void $quota
      * @param Closure(int $here): bool $progress bytes of the file here; false = cancelled
      * @return array{target: string, size: int, mtime: int}
      */
@@ -77,7 +77,7 @@ final class ComputerTransfer
                 }
 
                 [, $target] = $where(true); // the name may have been taken, or a right withdrawn, while it was coming
-                $quota($size, $target, $key);
+                $quota($size, $target, $key, true);
                 $part->moveTo($target, fn () => $progress($size) !== false ?: throw new TransferAborted('The transfer was cancelled.'));
 
                 return ['target' => $target, 'size' => $size, 'mtime' => $mtime];
