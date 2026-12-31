@@ -739,6 +739,19 @@ it('removes the part of a run cancelled while it works', function () {
         ->and(file_exists(amountSitePath('assets/files/in/a.bin')))->toBeFalse();
 });
 
+it('removes the part of a run cancelled just when its line breaks', function () {
+    $c = breakingComputer(['a.bin' => blocks(3 * BLOCK)]);
+    $c->breaks = [2];
+    $run = fetchRun(computerMount());
+    // Cancelled behind the worker's back while it holds the part.
+    $c->onBlock = fn (int $n) => $n === 1 && Run::query()->whereKey($run->getKey())->update(['status' => Run::CANCELLED]);
+    Patience::$sleep = fn () => null;
+    $drive = new Elcreator\aMount\Services\Syncer($run);
+    $drive->heartbeatEvery = 3600.0;
+    $drive->work();
+    expect($run->refresh()->status)->toBe(Run::CANCELLED)->and($c->carried())->toBe([[0, 1]])->and(partFiles())->toBe([]);
+});
+
 it('gives up after so many tries in all, however far each one gets', function () {
     config(['cms.settings.aMount.limits.computer_attempts' => 2]);
     $c = breakingComputer(['a.bin' => blocks(4 * BLOCK)]);

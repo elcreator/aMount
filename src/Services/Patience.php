@@ -57,7 +57,11 @@ final class Patience
     {
         try {
             $result = $this->attempts($attempt);
-        } catch (ComputerAway | TransferAborted $e) {
+        } catch (ComputerAway $e) {
+            throw $e;
+        } catch (TransferAborted $e) {
+            Part::dropOfRun((string) $this->run->uuid); // the cancel could not: this worker held it
+
             throw $e;
         } catch (Throwable $e) {
             Part::dropOfRun((string) $this->run->uuid); // given up: nothing will ask for it
