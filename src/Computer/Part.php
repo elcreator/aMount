@@ -84,6 +84,8 @@ final class Part
                 clearstatcache(true, $path);
                 $size = (int) fstat($handle)['size'];
 
+                self::clearBeside($record);
+                unset($record['beside']);
                 $part = new self($key, ['folder' => $folder, 'run' => $run] + $record, $handle);
 
                 if ($record['touched'] >= time() - self::TTL && $size >= $record['offset'] && is_file($path) && $part->reopen()) {
@@ -264,15 +266,12 @@ final class Part
         $this->confirm();
         $size = $this->at;
         $path = $this->path();
-        $beside = $target . '.amount-part';
+        // The folder may be a public one: nobody can guess this name, and no file of the site has it.
+        $beside = dirname($target) . '/.' . bin2hex(random_bytes(16)) . '.amount-part';
+        $this->record['beside'] = $beside; // written down, so that a killed worker leaves nothing for good
+        $this->save();
 
         try {
-            if (is_link($beside)) {
-                throw new RuntimeException('A link is in the way of the temporary file.');
-            }
-
-            @unlink($beside);
-
             if (!self::link($path, $beside)) {
                 $this->copyTo($beside, $beat);
             }
@@ -401,6 +400,16 @@ final class Part
         return is_array($record) && preg_match('/^[a-f0-9]{32}\.part$/', (string) ($record['file'] ?? '')) ? $record : null;
     }
 
+    /** What a worker killed between the copy and the rename left beside the target. */
+    private static function clearBeside(array $record): void
+    {
+        $path = (string) ($record['beside'] ?? '');
+
+        if (preg_match('~/\.[a-f0-9]{32}\.amount-part$~', $path) && is_file($path) && !is_link($path)) {
+            @unlink($path);
+        }
+    }
+
     private static function forget(string $key): void
     {
         DB::table('amount_state')->where('key', $key)->delete();
@@ -448,6 +457,7 @@ final class Part
             return false;
         }
 
+        self::clearBeside($record);
         self::forget($key);
 
         return true;

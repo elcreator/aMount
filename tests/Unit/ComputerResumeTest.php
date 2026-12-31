@@ -490,6 +490,33 @@ it('copies the file beside its target when storage is on another disk, if there 
         ->and(file_exists($folder . '/a.bin'))->toBeFalse()->and(partFiles())->toBe([]);
 });
 
+it('gives the finished file a name beside its target that nobody can guess or already has', function () {
+    $c = breakingComputer(['a.bin' => blocks(BLOCK)]);
+    amountSite(['assets/files/in/a.bin.amount-part' => 'the site\'s own']);
+    $names = [];
+    Part::$link = function (string $from, string $to) use (&$names): bool {
+        $names[] = basename($to);
+
+        return false;
+    };
+    $run = fetchRun(computerMount());
+    amountDrive($run);
+    expect($run->refresh()->status)->toBe(Run::DONE)->and(file_get_contents(amountSitePath('assets/files/in/a.bin.amount-part')))->toBe('the site\'s own')
+        ->and(end($names))->toMatch('/^\.[a-f0-9]{32}\.amount-part$/');
+
+    // A worker killed before the rename: its copy goes with the part.
+    $left = amountSitePath('assets/files/in/.' . str_repeat('b', 32) . '.amount-part');
+    file_put_contents($left, 'x');
+    $part = Part::open('part_k', 1, 'f', 'killed');
+    $part->begin('r', 3 * BLOCK, 0);
+    $part->write(blocks(BLOCK));
+    $part->pause();
+    $row = DB::table('amount_state')->where('key', 'part_k');
+    $row->update(['value' => json_encode(['beside' => $left] + json_decode($row->value('value'), true))]);
+    Part::dropOfRun('killed');
+    expect(file_exists($left))->toBeFalse()->and(partFiles())->toBe([]);
+});
+
 it('counts the parts of others toward the folder quota, and removes abandoned ones before refusing', function () {
     $c = breakingComputer(['a.bin' => blocks(2 * BLOCK), 'b.bin' => blocks(2 * BLOCK)]);
     $mount = computerMount(['site_quota_mb' => 12]);
