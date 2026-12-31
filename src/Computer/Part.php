@@ -482,7 +482,8 @@ final class Part
     /** Bytes the parts meant for a site folder take, but for one. */
     public static function bytes(string $folder, string $but = ''): int
     {
-        return array_sum(array_map(self::onDisk(...),
+        // One being written holds the room it will take, or two at once could fill the same.
+        return array_sum(array_map(static fn (array $r) => self::busy($r) ? max((int) $r['size'], self::onDisk($r)) : self::onDisk($r),
             array_filter(self::all(), static fn (array $r, string $key) => self::within($r['folder'], $folder) && $key !== $but, ARRAY_FILTER_USE_BOTH)));
     }
 

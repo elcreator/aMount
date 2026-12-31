@@ -584,6 +584,41 @@ it('asks for the rights again at every try', function () {
         ->and(file_exists(amountSitePath('assets/files/in/a.bin')))->toBeFalse();
 });
 
+it('ends the run when the mount was pointed at another store meanwhile, and deletes nothing there', function () {
+    $c = breakingComputer(['a.bin' => blocks(2 * BLOCK)]);
+    $mount = computerMount();
+    $run = fetchRun($mount);
+    $run->update(['payload_json' => ['delete_remote' => true] + $run->payload_json]);
+    $c->onBlock = function (int $n) use ($mount) {
+        if ($n === 1) {
+            $mount->setCredentials(['computer' => 'mypc', 'share' => 'other'] + $mount->credentials());
+            $mount->save();
+        }
+    };
+    amountDrive($run);
+    expect($run->refresh()->status)->toBe(Run::FAILED)->and($run->message)->toContain('was changed')
+        ->and(array_column($c->sessions, 'op'))->not->toContain('delete')->and(partFiles())->toBe([]);
+});
+
+it('asks the quota with the size the file has now, and again before it takes its name', function () {
+    $c = breakingComputer(['a.bin' => blocks(3 * BLOCK)]);
+    $mount = computerMount(['site_quota_mb' => 13]);
+    $run = fetchRun($mount);
+    FileEntry::query()->update(['size' => 50 * BLOCK]); // it was larger when it was listed
+    amountDrive($run);
+    expect($run->refresh()->status)->toBe(Run::DONE);
+
+    unlink(amountSitePath('assets/files/in/a.bin'));
+    $run = fetchRun($mount);
+    $c->onBlock = fn (int $n) => $n === 1 && amountSite(['assets/files/in/other.bin' => blocks(BLOCK)]);
+    $c->breaks = [2, 0, 0, 0]; // the run waits, and measures anew when it comes back
+    amountDrive($run);
+    $c->breaks = [];
+    expect($run->refresh()->status)->toBe(Run::WAITING);
+    $run = wake($run);
+    expect($run->files_done)->toBe(0)->and(json_encode($run->payload_json))->toContain('quota_exceeded')->and(partFiles())->toBe([]);
+});
+
 it('does not replace a file that took the name while the rest was coming', function () {
     $c = breakingComputer(['a.bin' => blocks(2 * BLOCK)]);
     $run = fetchRun(computerMount(), 'a.bin', ['on_conflict' => 'skip']);

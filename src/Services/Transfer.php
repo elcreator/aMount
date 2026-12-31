@@ -559,6 +559,11 @@ final class Transfer
     /** Bytes in the destination folder, measured once per run and kept up to date. */
     private ?int $folderUsed = null;
 
+    private int $folderMeasured = 0;
+
+    /** Seconds: a folder of thousands of files is not walked for each of them. */
+    private const MEASURED_FOR = 60;
+
     /**
      * @param array<string, string> $exports {@see \Elcreator\aMount\Drivers\Driver::exports()}
      * @return array{ok: bool, error?: string, warning?: string}
@@ -628,21 +633,35 @@ final class Transfer
         $where = function (bool $again) use ($entry, $to, $overwrite, $allowCode): array {
             if ($again && $this->recheck !== null) {
                 $now = ($this->recheck)();
+
+                // The rest of the file, or the copy to delete afterwards, would be another store's.
+                if ($now['mount']->driver !== $this->mount->driver || $now['mount']->credentials() !== $this->mount->credentials()
+                    || $now['mount']->option('root') !== $this->mount->option('root')) {
+                    throw new AccessLost('The connection of the mount was changed while its file was being downloaded.');
+                }
+
                 [$this->principal, $this->scope, $this->fs] = [$now['principal'], $now['scope'], $now['fs']];
             }
 
             return [$this->fs, static::destination($this->scope, $entry, $to, $overwrite, $allowCode)];
         };
 
-        // Before a byte moves, and again when the computer has said how large the file is now.
-        // The computer is told the limit too, so both sides know each other's.
-        $room = function (int $size, string $target, string $part) use ($quota, $to, $folder): void {
+        $replacing = 0;
+        $measured = static fn (): int => static::folderBytes(Paths::absolute($folder));
+
+        // Asked when the computer has said how large the file is now, before a byte of it moves,
+        // and again before it takes its name: others may have filled the folder meanwhile.
+        $room = function (int $size, string $target, string $part) use ($quota, $to, $folder, $measured, &$replacing): void {
+            $replacing = is_file($target) ? (int) filesize($target) : 0;
+
             if ($quota === null || $to === null) {
                 return;
             }
 
-            $this->folderUsed ??= static::folderBytes(Paths::absolute($folder));
-            $replacing = is_file($target) ? (int) filesize($target) : 0;
+            if ($this->folderUsed === null || time() - $this->folderMeasured > self::MEASURED_FOR) {
+                [$this->folderUsed, $this->folderMeasured] = [$measured(), time()];
+            }
+
             $over = fn (): int => $this->folderUsed + Part::bytes($folder, $part) - $replacing + $size - $quota;
 
             if ($over() > 0) {
@@ -653,8 +672,6 @@ final class Transfer
                 throw new TransferConflict('quota_exceeded', '"' . basename($target) . '" would take "' . $to . '" over its quota of '
                     . round($quota / 1048576) . ' MB (' . round(($this->folderUsed + Part::bytes($folder, $part)) / 1048576) . ' MB used).');
             }
-
-            Client::$destination = ['folder' => (string) $to, 'quota' => $quota, 'used' => $this->folderUsed];
         };
 
         $progress = function (int $here) use (&$lastBeat, $base, $file): bool {
@@ -669,9 +686,15 @@ final class Transfer
         };
 
         try {
-            $target = $where(false)[1];
-            $room((int) $entry->size, $target, Part::key((int) $this->mount->getKey(), (string) $entry->remote_path, dirname($target)));
-            $replaced = is_file($target) ? (int) filesize($target) : 0;
+            if ($quota !== null && $to !== null) {
+                // The computer is told the limit too, so both sides know each other's.
+                if ($this->folderUsed === null) {
+                    [$this->folderUsed, $this->folderMeasured] = [$measured(), time()];
+                }
+
+                Client::$destination = ['folder' => (string) $to, 'quota' => $quota, 'used' => $this->folderUsed];
+            }
+
             $got = (new ComputerTransfer($this->run))->fetch((string) $entry->remote_path, (int) $this->mount->getKey(), $folder, $where, $room, $progress);
         } catch (ComputerAway $e) {
             $e->base = $base;
@@ -689,7 +712,7 @@ final class Transfer
         }
 
         if ($this->folderUsed !== null) {
-            $this->folderUsed += $got['size'] - $replaced;
+            $this->folderUsed += $got['size'] - $replacing;
         }
 
         return $this->restored($entry, $got['target'], $overwrite, $deleteRemote, ['size' => $got['size'], 'mtime' => $mtime]);

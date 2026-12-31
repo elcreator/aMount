@@ -76,6 +76,7 @@ final class ComputerTransfer
                 }
 
                 [, $target] = $where(true); // the name may have been taken, or a right withdrawn, while it was coming
+                $quota($size, $target, $key);
                 $part->moveTo($target, fn () => $progress($size) !== false ?: throw new TransferAborted('The transfer was cancelled.'));
 
                 return ['target' => $target, 'size' => $size, 'mtime' => $mtime];
