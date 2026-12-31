@@ -276,22 +276,25 @@ it('shows a computer mount as working once it was measured, without a separate t
         ->and($lists)->toBe(1); // the count itself is the proof
 })->with([Mount::STATUS_UNTESTED, Mount::STATUS_ERROR]);
 
-it('does not call settings working that were changed while the old ones were measured', function () {
+it('does not call settings working that were changed or failed a test while they were measured', function (array $change, string $after) {
     amountUser(2);
     $g = computerSetup();
     $g->approved[] = Seal::b64url(SiteIdentity::publicKey());
     $mount = (new Mounts(Actor::for(2)))->create(['name' => 'mypc', 'driver' => 'ai-computer', 'config' => ['computer' => 'mypc', 'share' => 'sqlbackups']]);
     $run = (new Runs())->measure($mount, 2);
     $edited = false;
-    $syncer = new Elcreator\aMount\Services\Syncer($run, function () use ($mount, &$edited) {
+    $syncer = new Elcreator\aMount\Services\Syncer($run, function () use ($mount, $change, &$edited) {
         $edited = true;
-        $mount->setCredentials(['share' => 'other'] + $mount->credentials());
-        $mount->save();
+        $change === [] && $mount->setCredentials(['share' => 'other'] + $mount->credentials());
+        $mount->forceFill($change)->save();
     });
     $syncer->heartbeatEvery = 0.0;
     $syncer->work();
-    expect($edited)->toBeTrue()->and($run->refresh()->status)->toBe(Run::DONE)->and($mount->fresh()->status)->toBe(Mount::STATUS_UNTESTED);
-});
+    expect($edited)->toBeTrue()->and($run->refresh()->status)->toBe(Run::DONE)->and($mount->fresh()->status)->toBe($after);
+})->with([
+    'other settings' => [[], Mount::STATUS_UNTESTED],
+    'a failed test' => [['status' => Mount::STATUS_ERROR, 'last_checked_at' => '2030-01-01 00:00:00'], Mount::STATUS_ERROR],
+]);
 
 it('keeps a newer file on the computer and says why, and refuses over the folder quota', function () {
     $g = computerSetup();
