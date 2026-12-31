@@ -31,6 +31,9 @@ return [
         // (killed worker, rebooted host) and is queued again by `amount:tick`.
         'stale_after' => 900,
         'max_attempts' => 5,
+        // How many times one file from or to a computer is tried in all when the line keeps
+        // breaking, even if every try brings it a little further.
+        'computer_attempts' => 500,
         'history_days' => 60,
     ],
 

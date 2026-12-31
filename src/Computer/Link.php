@@ -22,6 +22,7 @@ final class Link
     private const ANSWER_WAIT = 90;       // a computer picks a request up within seconds
     private const ASK_WAIT = 660;         // the person at the computer has ten minutes to decide
     private const STALL = 600;            // no chunk for this long: the transfer is dead
+    private const STALL_RESUMABLE = 300;  // the same when it can go on later: the worker is not held
 
     private ?Closure $log;
 
@@ -51,21 +52,38 @@ final class Link
      * Read one file, piece by piece, as the pieces arrive. Stopping early (a cancelled run)
      * closes the session: the generator's `finally` runs when it is dropped.
      *
+     * With `resume` in the request a computer that knows it may start further in: `offset` in its
+     * answer, always whole blocks. A session numbers its chunks from 0, but each is sealed as the
+     * block of the file it is, so a block of another place does not open.
+     *
+     * @param (callable(array<string, mixed>): void)|null $onHead told the first answer before any piece
      * @return \Generator<int, string> plaintext pieces; the computer's final answer is the return value
      */
-    public function readChunks(array $request): \Generator
+    public function readChunks(array $request, ?callable $onHead = null): \Generator
     {
         [$seal, $ch, $first, $cleanup] = $this->open('read', $request + ['op' => 'read'], false);
         try {
             $head = $first ?? $this->answer($seal, $ch, self::ANSWER_WAIT);
             $this->refuseIfNotOk($head);
             $chunks = max(1, (int) ($head['chunks'] ?? 1));
+            $resumable = isset($request['resume'], $head['offset']);
+            $block = $resumable ? self::firstBlock($head['offset'], (int) ($head['size'] ?? 0), (int) $request['resume']['offset']) : 0;
+            if ($resumable && $block + $chunks !== self::blocks((int) ($head['size'] ?? 0))) {
+                throw new ComputerException('integrity', 'The file arrived with a missing or extra part.');
+            }
+            if ($onHead !== null) {
+                $onHead($head);
+            }
             for ($n = 0; $n < $chunks; $n++) {
-                [$sealed, $last] = $this->chunk($ch, $n);
+                [$sealed, $last] = $this->chunk($ch, $n, $resumable ? self::STALL_RESUMABLE : self::STALL);
                 if ($last !== ($n === $chunks - 1)) {
                     throw new ComputerException('integrity', 'The file arrived with a missing or extra part.');
                 }
-                yield $seal->openDown($n, $last, $sealed);
+                $piece = $seal->openDown($block + $n, $last, $sealed);
+                if ($resumable && !$last && strlen($piece) !== Seal::CHUNK) {
+                    throw new ComputerException('integrity', 'The file arrived with a part of a wrong size.');
+                }
+                yield $piece;
             }
 
             // The gateway keeps only the computer's latest answer: the closing one (which repeats
@@ -92,11 +110,13 @@ final class Link
     /**
      * Write one file to a share; `$source()` returns the next plaintext piece ('' at the end).
      *
+     * @param (callable(?int): void)|null $onReady told where to start from before `$source` is
+     *        asked; null = the computer's program knows nothing of resuming, so from the start
      * @return array<string, mixed> the computer's final answer (written, replaced, unchanged)
      */
-    public function write(array $request, callable $source): array
+    public function write(array $request, callable $source, ?callable $onReady = null): array
     {
-        return $this->session('write', $request + ['op' => 'write'], true, function (Seal $seal, Channel $ch, ?array $first) use ($source, $request) {
+        return $this->session('write', $request + ['op' => 'write'], true, function (Seal $seal, Channel $ch, ?array $first) use ($source, $request, $onReady) {
             $answer = $first;
             while (true) {
                 $answer ??= $this->answer($seal, $ch, self::ASK_WAIT);
@@ -113,15 +133,22 @@ final class Link
                 }
                 break;
             }
+            $resumable = isset($request['resume'], $answer['offset']);
+            $size = (int) ($request['size'] ?? 0);
+            $most = ($request['resume']['rev'] ?? '') === '' ? 0 : $size;
+            $block = $resumable ? self::firstBlock($answer['offset'], $size, $most) : 0;
+            if ($onReady !== null) {
+                $onReady($resumable ? $block * Seal::CHUNK : null);
+            }
             $n = 0;
             $piece = (string) $source();
             do {
                 $next = $piece === '' ? '' : (string) $source();
                 $last = $next === '';
-                $sealed = $seal->sealUp($n, $last, $piece);
+                $sealed = $seal->sealUp($block + $n, $last, $piece);
                 $started = microtime(true);
                 while (!$ch->putUp($n, $sealed, $last)) {
-                    if (microtime(true) - $started > self::STALL) {
+                    if (microtime(true) - $started > ($resumable ? self::STALL_RESUMABLE : self::STALL)) {
                         throw new ComputerException('stalled', 'The computer stopped taking the file.');
                     }
                     usleep(300000);
@@ -132,6 +159,22 @@ final class Link
 
             return $this->final($seal, $ch, null, self::ASK_WAIT);
         });
+    }
+
+    /** An empty file is one empty block. */
+    private static function blocks(int $size): int
+    {
+        return intdiv(max($size - 1, 0), Seal::CHUNK) + 1;
+    }
+
+    /** The block an answer's `offset` names: whole blocks, never past what was asked, the last block always moves. */
+    private static function firstBlock(mixed $offset, int $size, int $most): int
+    {
+        if (!is_int($offset) || $offset < 0 || $offset % Seal::CHUNK !== 0 || $offset > $most || intdiv($offset, Seal::CHUNK) >= self::blocks($size)) {
+            throw new ComputerException('integrity', 'The computer wants to go on from a place that cannot be right.');
+        }
+
+        return intdiv($offset, Seal::CHUNK);
     }
 
     // ------------------------------------------------------------------
@@ -260,10 +303,10 @@ final class Link
     }
 
     /** @return array{0: string, 1: bool} */
-    private function chunk(Channel $ch, int $n): array
+    private function chunk(Channel $ch, int $n, int $stall): array
     {
         $started = microtime(true);
-        while (microtime(true) - $started < self::STALL) {
+        while (microtime(true) - $started < $stall) {
             $got = $ch->takeDown($n, 15);
             if ($got !== null) {
                 return $got;

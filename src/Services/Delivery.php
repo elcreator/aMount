@@ -730,6 +730,8 @@ final class Delivery
             'bytes_done' => (int) $run->bytes_done,
             'current_file' => $run->current_file,
             'message' => $run->message,
+            // Its computer is asleep or offline: when it is tried again. Nothing failed.
+            'waits_until' => $run->waitsUntil() === null ? null : gmdate('c', $run->waitsUntil()),
             // A finished measurement: the breakdown the question was about.
             'usage' => $run->direction === 'size' ? ($payload['usage'] ?? null) : null,
             // Files an upload left out on purpose, each with its reason ({count, files}).

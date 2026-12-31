@@ -4,6 +4,7 @@ namespace Elcreator\aMount\Services;
 
 use Elcreator\aMount\Cloud\Apps;
 use Elcreator\aMount\Cloud\Grants;
+use Elcreator\aMount\Computer\Part;
 use Elcreator\aMount\Drivers\Driver;
 use Elcreator\aMount\Drivers\Drivers;
 use Elcreator\aMount\Models\FileEntry;
@@ -301,6 +302,8 @@ final class Mounts
             DB::table('amount_mount_groups')->where('mount_id', $mount->getKey())->delete();
             $mount->delete();
         });
+
+        Part::dropOfMount((int) $mount->getKey());
     }
 
     // ------------------------------------------------------------------

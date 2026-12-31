@@ -3,6 +3,7 @@
 namespace Elcreator\aMount\Services;
 
 use Carbon\Carbon;
+use Elcreator\aMount\Computer\Part;
 use Elcreator\aMount\Drivers\OAuthToken;
 use Elcreator\aMount\Models\FileEntry;
 use Elcreator\aMount\Models\Mount;
@@ -318,11 +319,51 @@ class Runs
             'finished_at' => now(),
         ]);
 
+        // A run that waits has no worker to clean up after it; one that works drops its part itself.
+        Part::dropOfRun((string) $run->uuid);
+
         $rule = Rule::query()->find($run->rule_id);
 
         if ($rule !== null && $run->direction === 'up') {
             static::schedule($rule);
         }
+    }
+
+    /**
+     * Queue the runs whose computer was away and whose time to try again has come.
+     *
+     * Not the reaper's job: a waiting run has no worker on purpose, however old its heartbeat.
+     */
+    public function wakeWaiting(): int
+    {
+        $woken = 0;
+
+        foreach (Run::query()->where('status', Run::WAITING)->get() as $run) {
+            if ($run->waitsUntil() > time()) {
+                continue;
+            }
+
+            // Conditional, so of two schedulers one queues it and a cancel is never undone.
+            $claimed = Run::query()->whereKey($run->getKey())->where('status', Run::WAITING)
+                ->update(['status' => Run::UPLOADING, 'message' => null, 'bytes_done' => (int) ($run->payload_json['retry']['base'] ?? 0), 'heartbeat_at' => now(), 'updated_at' => now()]);
+
+            if ($claimed === 0) {
+                continue;
+            }
+
+            $run->refresh();
+
+            try {
+                Dispatcher::dispatch($run);
+                $woken++;
+            } catch (Throwable $e) {
+                if (static::advance($run, ['status' => Run::FAILED, 'message' => mb_substr(Reason::of($e), 0, 500), 'finished_at' => now()])) {
+                    EventLog::run($run);
+                }
+            }
+        }
+
+        return $woken;
     }
 
     /**
@@ -339,7 +380,7 @@ class Runs
         $cutoff = Carbon::now()->subSeconds($limit);
         $reaped = 0;
 
-        foreach (Run::query()->whereIn('status', Run::ACTIVE)->where('direction', '!=', 'size')->get() as $run) {
+        foreach (Run::query()->whereIn('status', Run::ACTIVE)->where('status', '!=', Run::WAITING)->where('direction', '!=', 'size')->get() as $run) {
             $last = $run->heartbeat_at ?? $run->updated_at ?? $run->created_at;
 
             if ($last !== null && $last->greaterThan($cutoff)) {
@@ -366,7 +407,7 @@ class Runs
     /**
      * What the scheduler runs every minute.
      *
-     * @return array{started: int, skipped: int, reaped: int, healed: int, purged: int}
+     * @return array{started: int, skipped: int, woken: int, reaped: int, healed: int, purged: int}
      */
     public function tick(): array
     {
@@ -402,6 +443,7 @@ class Runs
         return [
             'started' => $started,
             'skipped' => $skipped,
+            'woken' => $this->wakeWaiting(),
             'reaped' => $this->reapStale(),
             'healed' => $this->healSize(),
             'purged' => $this->purge(),
@@ -412,6 +454,7 @@ class Runs
     public function purge(): int
     {
         OAuthToken::purge();
+        Part::sweep();
         $days = (int) Config::limit('history_days', 60);
 
         if ($days <= 0) {

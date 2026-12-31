@@ -3,6 +3,7 @@
 namespace Elcreator\aMount\Services;
 
 use Closure;
+use Elcreator\aMount\Computer\ComputerFilesystem;
 use Elcreator\aMount\Drivers\Drivers;
 use Elcreator\aMount\Models\FileEntry;
 use Elcreator\aMount\Models\Mount;
@@ -62,7 +63,8 @@ final class Syncer
      * on purpose, and always finishing at least one file per call so a tiny
      * budget cannot starve a run.
      *
-     * @return bool true = the run reached a final state; false = more to do, queue a successor
+     * @return bool true = the run reached a final state; false = more to do: queue a successor,
+     *              unless the run is `waiting` for a computer - then the scheduler does it later
      */
     public function work(?float $budgetSeconds = null): bool
     {
@@ -90,7 +92,8 @@ final class Syncer
                     $context['scope'],
                     $context['fs'],
                     $this->report,
-                    $this->heartbeatEvery
+                    $this->heartbeatEvery,
+                    fn (): array => $this->contextAgain()
                 ))->work($deadline);
             }
 
@@ -101,6 +104,20 @@ final class Syncer
             }
 
             return $this->upload($context, $deadline);
+        } catch (ComputerAway $e) {
+            $message = 'Waiting for the computer: ' . $e->getMessage();
+
+            // The worker is free meanwhile. Nothing failed, so nothing is counted or logged.
+            $payload = (array) $this->run->payload_json;
+            $payload['retry']['base'] = $e->base;
+
+            if (!Runs::advance($this->run, ['status' => Run::WAITING, 'payload_json' => $payload, 'message' => mb_substr($message, 0, 500), 'heartbeat_at' => now()])) {
+                return true;
+            }
+
+            $this->emit($message, 'warning');
+
+            return false;
         } catch (Throwable $e) {
             if (Runs::stopped($this->run)) {
                 return true;
@@ -191,6 +208,16 @@ final class Syncer
             'scope' => Scope::for($principal),
             'fs' => $mount->filesystem(),
         ];
+    }
+
+    /** @throws AccessLost */
+    private function contextAgain(): array
+    {
+        try {
+            return $this->context();
+        } catch (Throwable $e) {
+            throw new AccessLost($e->getMessage(), 0, $e);
+        }
     }
 
     // ------------------------------------------------------------------
@@ -671,6 +698,24 @@ final class Syncer
 
         $entry->forceFill(['status' => FileEntry::UPLOADING, 'size' => $size, 'mtime' => $mtime, 'visibility' => $rule->visibility])->save();
 
+        if ($fs instanceof ComputerFilesystem) {
+            try {
+                $c = $this->sendToComputer($c, $entry, $absolute, $baseBytes, $size, $mtime);
+            } catch (ComputerAway $e) {
+                $e->base = $baseBytes;
+
+                throw $e;
+            } catch (AccessLost $e) {
+                $entry->forceFill(['status' => FileEntry::PENDING])->save();
+
+                throw $e;
+            } catch (Throwable $e) {
+                return $this->uploadFailed($e, $entry, $mount, $baseBytes + $size);
+            }
+
+            return $this->uploaded($c, $entry, $absolute, $size, $mtime, $baseBytes);
+        }
+
         $stream = @fopen($absolute, 'rb');
 
         if (!is_resource($stream)) {
@@ -719,18 +764,79 @@ final class Syncer
                 }
             }
 
-            if ($e instanceof TransferAborted || Runs::stopped($this->run)) {
-                $entry->forceFill(['status' => FileEntry::PENDING])->save();
-
-                return 'cancelled';
-            }
-
-            return $this->failEntry($entry, Mounts::redact(Reason::of($e), $mount), $baseBytes + $size);
+            return $this->uploadFailed($e, $entry, $mount, $baseBytes + $size);
         }
 
         if (is_resource($stream)) {
             fclose($stream);
         }
+
+        return $this->uploaded($c, $entry, $absolute, $size, $mtime, $baseBytes);
+    }
+
+    /**
+     * To a computer: goes on where an interrupted upload stopped, and asks everything again at every try.
+     *
+     * @return array the context of the last try
+     */
+    private function sendToComputer(array $c, FileEntry $entry, string $absolute, int $baseBytes, int &$size, int &$mtime): array
+    {
+        $lastBeat = microtime(true);
+
+        (new ComputerTransfer($this->run))->send($entry->remote_path,
+            function (bool $again) use (&$c, $entry, $absolute, &$size, &$mtime): array {
+                if (!$again) {
+                    return [$c['fs'], $absolute, (string) ($c['rule']->on_conflict ?: 'skip')];
+                }
+
+                $c = $this->contextAgain();
+                clearstatcache(true, $absolute);
+                $reason = $c['scope']->denyFile($absolute) ?? $c['scope']->denyDirectory(dirname($absolute));
+
+                if ($reason !== null || !$c['fs'] instanceof ComputerFilesystem) {
+                    throw new RuntimeException('No longer visible to the rule owner (' . $reason . ').');
+                }
+
+                if (!is_file($absolute) || !Disk::readable($absolute)) {
+                    throw new RuntimeException('The file no longer exists.');
+                }
+
+                $size = (int) filesize($absolute);
+                $mtime = (int) filemtime($absolute);
+                $entry->forceFill(['size' => $size, 'mtime' => $mtime])->save();
+
+                return [$c['fs'], $absolute, (string) ($c['rule']->on_conflict ?: 'skip')];
+            },
+            function (int $sent) use (&$lastBeat, $baseBytes, $entry): bool {
+                if (microtime(true) - $lastBeat < $this->heartbeatEvery) {
+                    return true;
+                }
+
+                $lastBeat = microtime(true);
+
+                return $this->heartbeat($entry->local_path, $baseBytes + $sent);
+            });
+
+        return $c;
+    }
+
+    /** @return string failed | cancelled */
+    private function uploadFailed(Throwable $e, FileEntry $entry, Mount $mount, int $bytes): string
+    {
+        if ($e instanceof TransferAborted || Runs::stopped($this->run)) {
+            $entry->forceFill(['status' => FileEntry::PENDING])->save();
+
+            return 'cancelled';
+        }
+
+        return $this->failEntry($entry, Mounts::redact(Reason::of($e), $mount), $bytes);
+    }
+
+    private function uploaded(array $c, FileEntry $entry, string $absolute, int $size, int $mtime, int $baseBytes): string
+    {
+        /** @var Rule $rule */
+        $rule = $c['rule'];
+        $scope = $c['scope'];
 
         clearstatcache(true, $absolute);
         $unchanged = is_file($absolute) && (int) filesize($absolute) === $size && (int) filemtime($absolute) === $mtime;

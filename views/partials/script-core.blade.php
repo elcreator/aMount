@@ -495,7 +495,7 @@
         return r;
     }
 
-    function isActive(run) { return run.active === true || ['queued', 'scanning', 'uploading'].indexOf(run.status) >= 0; }
+    function isActive(run) { return run.active === true || ['queued', 'scanning', 'uploading', 'waiting'].indexOf(run.status) >= 0; }
 
     function percent(run) {
         if (run.status === 'done') { return 100; }

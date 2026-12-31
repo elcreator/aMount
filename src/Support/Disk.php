@@ -17,6 +17,21 @@ final class Disk
      */
     public static $probe = null;
 
+    /** Replaces the real figure in tests. @var (callable(string $folder): ?int)|null */
+    public static $space = null;
+
+    /** Bytes free on the disk of a folder; null when the server does not say. */
+    public static function free(string $folder): ?int
+    {
+        if (self::$space !== null) {
+            return (self::$space)($folder);
+        }
+
+        $free = function_exists('disk_free_space') ? @disk_free_space($folder) : false;
+
+        return $free === false ? null : (int) $free;
+    }
+
     public static function readable(string $path): bool
     {
         return self::$probe !== null ? (bool) (self::$probe)($path, 'read') : is_readable($path);

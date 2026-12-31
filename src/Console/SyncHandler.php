@@ -64,6 +64,11 @@ class SyncHandler implements SystemTaskHandlerInterface
         $finished = (new Syncer($run, $watch))->work((float) max(5, (int) Config::limit('slice_seconds', 240)));
         $run->refresh();
 
+        if ($run->status === Run::WAITING) {
+            // No successor: the scheduler queues the run when its computer is worth another try.
+            return $this->conclude($run, (string) $run->message);
+        }
+
         if (!$finished) {
             // Queued before returning so a crash right here still leaves the run
             // moving. This task is excluded from the "one waiting slice" guard:

@@ -105,13 +105,71 @@ final class Adapter implements FilesystemAdapter
     {
         [$share, $rel] = $this->split($path);
         $size = (int) ($config->get('amount_size') ?? $this->streamSize($contents));
-        $mtime = (int) ($config->get('amount_mtime') ?? time());
+        $mtime = (int) ($config->get('amount_mtime') ?? SourceRev::mtime($contents) ?? time());
         try {
             $answer = $this->client->write($share, $rel, $contents, $size, $mtime, (string) ($config->get('amount_on_conflict') ?? 'never'));
         } catch (Throwable $e) {
             throw UnableToWriteFile::atLocation($path, $e->getMessage(), $e);
         }
         $this->known[trim($path, '/')] = ['path' => $rel, 'size' => (int) ($answer['size'] ?? $size), 'mtime' => $mtime];
+    }
+
+    /**
+     * Send a file of this disk, from where an interrupted upload of the same version stopped.
+     *
+     * @param resource $stream
+     * @param callable(string $rev): void $onVersion before anything is sent
+     * @param callable(?int $offset): void $onReady where it starts; null = the computer's program cannot go on
+     * @param callable(int $bytes): void $onPiece
+     * @throws ComputerException `source_changed` when the file was written to meanwhile
+     */
+    public function send(string $path, $stream, string $onConflict, callable $onVersion, callable $onReady, callable $onPiece): void
+    {
+        [$share, $rel] = $this->split($path);
+        $version = SourceRev::identity($stream);
+        $rev = (string) SourceRev::of($stream);
+        $stat = (array) fstat($stream);
+        $size = (int) ($stat['size'] ?? 0);
+        $mtime = (int) ($stat['mtime'] ?? 0);
+        $onVersion($rev);
+        $sent = 0;
+
+        $answer = $this->client->write($share, $rel, $stream, $size, $mtime, $onConflict, ['rev' => $rev],
+            static function (?int $offset) use ($stream, $onReady, &$sent): void {
+                if (fseek($stream, (int) $offset) !== 0) {
+                    throw new ComputerException('source_unreadable', 'The file cannot be read from the middle.');
+                }
+                $sent = (int) $offset;
+                $onReady($offset);
+            },
+            static function (int $bytes) use ($stream, $version, $size, $onPiece, &$sent): void {
+                $sent += $bytes;
+                // Asked before the block that completes the file leaves: a mix of two versions is never finished.
+                if (($sent >= $size || $bytes === 0) && ($sent !== $size || SourceRev::identity($stream) !== $version)) {
+                    throw new ComputerException('source_changed', 'The file changed while it was being sent.');
+                }
+                $onPiece($bytes);
+            });
+
+        $got = (int) ($answer['size'] ?? $size);
+        $this->known[trim($path, '/')] = ['path' => $rel, 'size' => $got, 'mtime' => $mtime];
+
+        if ($got !== $size) {
+            throw new ComputerException('size_mismatch', 'Size mismatch after upload: sent ' . $size . ' bytes, the computer reports ' . $got . '.');
+        }
+    }
+
+    /**
+     * Receive a file from where the part here ends.
+     *
+     * @param callable(array<string, mixed> $head): void $onHead size, mtime, and offset and rev when the program can go on
+     * @return \Generator<int, string>
+     */
+    public function receive(string $path, int $offset, ?string $rev, callable $onHead): \Generator
+    {
+        [$share, $rel] = $this->split($path);
+
+        return $this->client->readChunks($share, $rel, null, ['offset' => $rev === null ? 0 : $offset, 'rev' => (string) $rev], $onHead);
     }
 
     /** @param resource $stream */

@@ -69,6 +69,7 @@
         if (!active && run.message) { info.push(run.message); }
         if (!active && run.finished_at) { info.push(t('ui_run_finished_ago', { when: ago(run.finished_at) })); }
         if (active && run.status === 'queued') { info.push(t('ui_run_waiting')); }
+        if (run.status === 'waiting') { info.push(t('ui_run_away', { when: ago(run.waits_until) })); }
         entry.meta.textContent = info.join(' · ');
     }
 

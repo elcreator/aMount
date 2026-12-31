@@ -276,7 +276,12 @@ abstract class Driver
         }
 
         // Visibility is passed per write (see writeConfig()), not as a default.
-        return new Filesystem($this->adapter($config, $options));
+        return $this->wrap($this->adapter($config, $options));
+    }
+
+    protected function wrap(FilesystemAdapter $adapter): Filesystem
+    {
+        return new Filesystem($adapter);
     }
 
     /**

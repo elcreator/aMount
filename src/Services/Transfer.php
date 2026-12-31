@@ -3,6 +3,9 @@
 namespace Elcreator\aMount\Services;
 
 use Closure;
+use Elcreator\aMount\Computer\Client;
+use Elcreator\aMount\Computer\ComputerFilesystem;
+use Elcreator\aMount\Computer\Part;
 use Elcreator\aMount\Drivers\Drivers;
 use Elcreator\aMount\Models\FileEntry;
 use Elcreator\aMount\Models\Mount;
@@ -122,7 +125,8 @@ final class Transfer
         private Scope $scope,
         private Filesystem $fs,
         ?callable $report = null,
-        private float $heartbeatEvery = 2.0
+        private float $heartbeatEvery = 2.0,
+        private ?Closure $recheck = null
     ) {
         $this->report = $report === null ? null : Closure::fromCallable($report);
     }
@@ -406,6 +410,7 @@ final class Transfer
         $payload = is_array($this->run->payload_json) ? $this->run->payload_json : [];
         $ids = array_values(array_map('intval', (array) ($payload['entries'] ?? [])));
         $results = (array) ($payload['results'] ?? []);
+        unset($payload['retry']); // Patience keeps it in the run while a file is tried
         $to = isset($payload['to']) && $payload['to'] !== '' ? (string) $payload['to'] : null;
         $overwrite = in_array($payload['on_conflict'] ?? null, self::STRATEGIES, true) ? (string) $payload['on_conflict'] : !empty($payload['overwrite']);
         $deleteRemote = !empty($payload['delete_remote']);
@@ -455,6 +460,8 @@ final class Transfer
                     $results[$id] = $this->restore($entry, $to, $overwrite, $deleteRemote, $quota, $allowCode, $exports);
                 } catch (TransferConflict $e) {
                     $results[$id] = ['ok' => false, 'skipped' => true, 'code' => $e->errorCode, 'error' => mb_substr($e->getMessage(), 0, 500)];
+                } catch (ComputerAway | AccessLost $e) {
+                    throw $e;
                 } catch (TransferAborted $e) {
                     return true;
                 } catch (Throwable $e) {
@@ -562,11 +569,14 @@ final class Transfer
             return ['ok' => false, 'error' => 'The file is not stored remotely.'];
         }
 
+        if ($this->fs instanceof ComputerFilesystem) {
+            return $this->fromComputer($entry, $to, $overwrite, $deleteRemote, $quota, $allowCode);
+        }
+
         // Re-validated here, as the user stands now, not as they stood when they asked.
         $target = static::destination($this->scope, $entry, $to, $overwrite, $allowCode);
 
-        // The site folder's quota (always set for files from a computer): checked before a
-        // byte moves, and the computer is told it, so both sides know each other's limits.
+        // The site folder's quota: checked before a byte moves.
         if ($quota !== null && $to !== null) {
             $this->folderUsed ??= static::folderBytes(Paths::absolute((string) Paths::clean($to)));
             $replacing = is_file($target) ? (int) filesize($target) : 0;
@@ -574,7 +584,6 @@ final class Transfer
                 throw new TransferConflict('quota_exceeded', '"' . basename($target) . '" would take "' . $to . '" over its quota of '
                     . round($quota / 1048576) . ' MB (' . round($this->folderUsed / 1048576) . ' MB used).');
             }
-            \Elcreator\aMount\Computer\Client::$destination = ['folder' => (string) $to, 'quota' => $quota, 'used' => $this->folderUsed];
         }
 
         $lastBeat = microtime(true);
@@ -599,13 +608,106 @@ final class Transfer
         if ($quota !== null && $this->folderUsed !== null) {
             $this->folderUsed += (int) $entry->size;
         }
-        \Elcreator\aMount\Computer\Client::$destination = null;
 
+        return $this->restored($entry, $target, $overwrite, $deleteRemote, $sized ? [] : ['size' => (int) @filesize($target)]);
+    }
+
+    /**
+     * From a computer: the part that is here already is kept when the line breaks, and the next
+     * try goes on from it ({@see ComputerTransfer}).
+     *
+     * @return array{ok: bool, error?: string, warning?: string}
+     */
+    private function fromComputer(FileEntry $entry, ?string $to, bool|string $overwrite, bool $deleteRemote, ?int $quota, bool $allowCode): array
+    {
+        $lastBeat = microtime(true);
+        $base = (int) $this->run->bytes_done;
+        $file = (string) $entry->local_path;
+        $folder = (string) Paths::clean((string) $to);
+
+        $where = function (bool $again) use ($entry, $to, $overwrite, $allowCode): array {
+            if ($again && $this->recheck !== null) {
+                $now = ($this->recheck)();
+                [$this->principal, $this->scope, $this->fs] = [$now['principal'], $now['scope'], $now['fs']];
+            }
+
+            return [$this->fs, static::destination($this->scope, $entry, $to, $overwrite, $allowCode)];
+        };
+
+        // Before a byte moves, and again when the computer has said how large the file is now.
+        // The computer is told the limit too, so both sides know each other's.
+        $room = function (int $size, string $target, string $part) use ($quota, $to, $folder): void {
+            if ($quota === null || $to === null) {
+                return;
+            }
+
+            $this->folderUsed ??= static::folderBytes(Paths::absolute($folder));
+            $replacing = is_file($target) ? (int) filesize($target) : 0;
+            $over = fn (): int => $this->folderUsed + Part::bytes($folder, $part) - $replacing + $size - $quota;
+
+            if ($over() > 0) {
+                Part::makeRoom($over(), static fn (): bool => $over() <= 0, $part, $folder);
+            }
+
+            if ($over() > 0) {
+                throw new TransferConflict('quota_exceeded', '"' . basename($target) . '" would take "' . $to . '" over its quota of '
+                    . round($quota / 1048576) . ' MB (' . round(($this->folderUsed + Part::bytes($folder, $part)) / 1048576) . ' MB used).');
+            }
+
+            Client::$destination = ['folder' => (string) $to, 'quota' => $quota, 'used' => $this->folderUsed];
+        };
+
+        $progress = function (int $here) use (&$lastBeat, $base, $file): bool {
+            if (microtime(true) - $lastBeat < $this->heartbeatEvery) {
+                return true;
+            }
+
+            $lastBeat = microtime(true);
+            $this->emit('Downloading ' . basename($file), 'info', ['file' => $file, 'bytes_done' => $base + $here]);
+
+            return Runs::advance($this->run, ['bytes_done' => $base + $here, 'current_file' => mb_substr($file, 0, 1000), 'heartbeat_at' => now()]);
+        };
+
+        try {
+            $target = $where(false)[1];
+            $room((int) $entry->size, $target, Part::key((int) $this->mount->getKey(), (string) $entry->remote_path, dirname($target)));
+            $replaced = is_file($target) ? (int) filesize($target) : 0;
+            $got = (new ComputerTransfer($this->run))->fetch((string) $entry->remote_path, (int) $this->mount->getKey(), $folder, $where, $room, $progress);
+        } catch (ComputerAway $e) {
+            $e->base = $base;
+
+            throw $e;
+        } finally {
+            Client::$destination = null;
+        }
+
+        Disk::fileMode($got['target']);
+        $mtime = $got['mtime'] > 0 ? $got['mtime'] : (int) $entry->mtime;
+
+        if ($mtime > 0) {
+            @touch($got['target'], $mtime);
+        }
+
+        if ($this->folderUsed !== null) {
+            $this->folderUsed += $got['size'] - $replaced;
+        }
+
+        return $this->restored($entry, $got['target'], $overwrite, $deleteRemote, ['size' => $got['size'], 'mtime' => $mtime]);
+    }
+
+    /**
+     * Note in the index that the file is here, and delete the store's copy when asked to.
+     *
+     * @param array<string, int> $update what turned out different from the index
+     * @return array{ok: bool, warning?: string, path?: string, stored_as?: string}
+     */
+    private function restored(FileEntry $entry, string $target, bool|string $overwrite, bool $deleteRemote, array $update): array
+    {
+        $file = (string) $entry->local_path;
         $result = ['ok' => true];
         if ($overwrite === 'rename' && basename($target) !== basename($file)) {
             $result += ['path' => $file, 'stored_as' => basename($target)];
         }
-        $update = $sized ? [] : ['size' => (int) @filesize($target)];
 
         if (rtrim($target, '/') === rtrim(Paths::absolute($entry->local_path), '/')) {
             // Back where it was: index it as present, so a `move` rule's next scan
