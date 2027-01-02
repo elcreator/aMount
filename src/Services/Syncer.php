@@ -659,6 +659,14 @@ final class Syncer
         $cursor = 0;
         $processed = 0;
 
+        // A worker killed in the middle of a file left that file's progress in the count, and the
+        // file is counted again: start from what is really behind this run.
+        $behind = max(0, (int) $this->run->bytes_total - (int) $this->candidates($rule)->sum('size'));
+
+        if ($behind !== (int) $this->run->bytes_done && !Runs::advance($this->run, ['bytes_done' => $behind])) {
+            return true;
+        }
+
         while (true) {
             if (Runs::stopped($this->run)) {
                 return true;
@@ -983,7 +991,10 @@ final class Syncer
         if ($done === 0 && $failed === 0) {
             $message = 'Nothing to upload.';
         } else {
-            $message = 'Uploaded ' . $done . ' file(s), ' . Paths::bytes((int) $this->run->bytes_done) . ($failed > 0 ? '; ' . $failed . ' failed.' : '.');
+            // `bytes_done` is progress: it counts the failed files too.
+            $bytes = (int) FileEntry::query()->where('rule_id', $rule->getKey())->where('status', FileEntry::UPLOADED)
+                ->where('uploaded_at', '>=', $this->run->started_at)->sum('size');
+            $message = 'Uploaded ' . $done . ' file(s), ' . Paths::bytes($bytes) . ($failed > 0 ? '; ' . $failed . ' failed.' : '.');
         }
 
         $status = $failed > 0 && $done === 0 ? Run::FAILED : Run::DONE;
