@@ -252,6 +252,7 @@ afterEach(function () {
     ComputerDriver::$gatewayFactory = null;
     Patience::$sleep = null;
     SourceRev::$quiet = 2;
+    SourceRev::$hostOs = PHP_OS_FAMILY;
     Part::$link = null;
     Disk::$space = null;
     putenv('AMOUNT_GATEWAY_KEY');
@@ -404,6 +405,51 @@ it('starts an upload over when the site file was edited, even with its size and 
     expect(amountSync(amountRule(computerMount(), 2, 'assets/files/up'))->status)->toBe(Run::DONE)
         ->and($c->carried())->toBe([[0, 1], [0, 1, 2]])->and(file_get_contents($c->root . '/a.bin') === $new)->toBeTrue();
 })->skipOnWindows();
+
+it('tells an edit with size and date put back by the contents where the disk has no change time (Windows)', function () {
+    SourceRev::$hostOs = 'Windows';
+    $c = breakingComputer();
+    amountSite(['assets/files/up/a.bin' => blocks(3 * BLOCK, 'old')]);
+    $path = amountSitePath('assets/files/up/a.bin');
+    touch($path, 1_700_000_000);
+    $new = blocks(3 * BLOCK, 'new');
+    $write = function (string $data) use ($path) {
+        file_put_contents($path, $data);
+        touch($path, 1_700_000_000);
+        clearstatcache();
+    };
+    $rule = amountRule(computerMount(), 2, 'assets/files/up');
+
+    // Between two tries.
+    $c->breaks = [2];
+    Patience::$sleep = function () use ($write, $new) { $write($new); };
+    expect(amountSync($rule)->status)->toBe(Run::DONE)->and($c->carried())->toBe([[0, 1], [0, 1, 2]])
+        ->and(file_get_contents($c->root . '/a.bin') === $new)->toBeTrue();
+
+    // While it is being sent: never a mix, and the next try brings the new one.
+    Patience::$sleep = fn () => null;
+    unlink($c->root . '/a.bin');
+    FileEntry::query()->update(['status' => FileEntry::PENDING]);
+    $last = blocks(3 * BLOCK, 'last');
+    $c->onBlock = function (int $block) use (&$edited, $write, $last) {
+        if ($block === 0 && !$edited) {
+            $edited = true;
+            $write($last);
+        }
+    };
+    expect(amountSync($rule)->status)->toBe(Run::DONE)->and(file_get_contents($c->root . '/a.bin') === $last)->toBeTrue();
+});
+
+it('goes on with an unchanged upload where the contents are the mark (Windows)', function () {
+    SourceRev::$hostOs = 'Windows';
+    $data = blocks(3 * BLOCK + 9);
+    $c = breakingComputer();
+    amountSite(['assets/files/up/a.bin' => $data, 'assets/files/up/empty.txt' => '']);
+    $c->breaks = [2, 1];
+    expect(amountSync(amountRule(computerMount(), 2, 'assets/files/up'))->status)->toBe(Run::DONE)
+        ->and(array_slice($c->carried(), 0, 3))->toBe([[0, 1], [2], [3]])
+        ->and(file_get_contents($c->root . '/a.bin') === $data)->toBeTrue()->and(filesize($c->root . '/empty.txt'))->toBe(0);
+});
 
 it('stops with source_changed when the file is another one at every try', function () {
     $c = breakingComputer(['a.bin' => blocks(2 * BLOCK)]);

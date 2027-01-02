@@ -166,7 +166,7 @@ class Client
                 }
 
                 if ($onPiece !== null) {
-                    $onPiece(strlen($piece));
+                    $onPiece(strlen($piece), $piece);
                 }
 
                 return $piece;
