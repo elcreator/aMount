@@ -128,7 +128,8 @@ final class Adapter implements FilesystemAdapter
         [$share, $rel] = $this->split($path);
         SourceRev::settle($stream);
         $version = SourceRev::identity($stream);
-        $rev = (string) SourceRev::of($stream);
+        $blocks = SourceRev::blocks($stream, static fn () => $onPiece(0));
+        $rev = (string) SourceRev::of($stream, $blocks);
         $stat = (array) fstat($stream);
         $size = (int) ($stat['size'] ?? 0);
         $mtime = (int) ($stat['mtime'] ?? 0);
@@ -143,7 +144,10 @@ final class Adapter implements FilesystemAdapter
                 $sent = (int) $offset;
                 $onReady($offset);
             },
-            static function (int $bytes) use ($stream, $version, $size, $onPiece, &$sent): void {
+            static function (int $bytes, string $piece) use ($stream, $version, $blocks, $size, $onPiece, &$sent): void {
+                if ($blocks !== null && !SourceRev::isBlock($blocks, $sent, $piece)) {
+                    throw new ComputerException('source_changed', 'The file changed while it was being sent.');
+                }
                 $sent += $bytes;
                 // Asked before the block that completes the file leaves: a mix of two versions is never finished.
                 if (($sent >= $size || $bytes === 0) && ($sent !== $size || SourceRev::identity($stream) !== $version)) {

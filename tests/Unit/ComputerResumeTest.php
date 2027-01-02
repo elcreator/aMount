@@ -19,6 +19,7 @@ use Elcreator\aMount\Services\Mounts;
 use Elcreator\aMount\Services\Patience;
 use Elcreator\aMount\Queue\SystemQueue;
 use Elcreator\aMount\Services\Runs;
+use Elcreator\aMount\Services\Syncer;
 use Elcreator\aMount\Support\Disk;
 use EvolutionCMS\Models\SystemCliTask;
 use Illuminate\Support\Facades\DB;
@@ -252,6 +253,7 @@ afterEach(function () {
     ComputerDriver::$gatewayFactory = null;
     Patience::$sleep = null;
     SourceRev::$quiet = 2;
+    SourceRev::$hostOs = PHP_OS_FAMILY;
     Part::$link = null;
     Disk::$space = null;
     putenv('AMOUNT_GATEWAY_KEY');
@@ -404,6 +406,51 @@ it('starts an upload over when the site file was edited, even with its size and 
     expect(amountSync(amountRule(computerMount(), 2, 'assets/files/up'))->status)->toBe(Run::DONE)
         ->and($c->carried())->toBe([[0, 1], [0, 1, 2]])->and(file_get_contents($c->root . '/a.bin') === $new)->toBeTrue();
 })->skipOnWindows();
+
+it('tells an edit with size and date put back by the contents where the disk has no change time (Windows)', function () {
+    SourceRev::$hostOs = 'Windows';
+    $c = breakingComputer();
+    amountSite(['assets/files/up/a.bin' => blocks(3 * BLOCK, 'old')]);
+    $path = amountSitePath('assets/files/up/a.bin');
+    touch($path, 1_700_000_000);
+    $new = blocks(3 * BLOCK, 'new');
+    $write = function (string $data) use ($path) {
+        file_put_contents($path, $data);
+        touch($path, 1_700_000_000);
+        clearstatcache();
+    };
+    $rule = amountRule(computerMount(), 2, 'assets/files/up');
+
+    // Between two tries.
+    $c->breaks = [2];
+    Patience::$sleep = function () use ($write, $new) { $write($new); };
+    expect(amountSync($rule)->status)->toBe(Run::DONE)->and($c->carried())->toBe([[0, 1], [0, 1, 2]])
+        ->and(file_get_contents($c->root . '/a.bin') === $new)->toBeTrue();
+
+    // While it is being sent: never a mix, and the next try brings the new one.
+    Patience::$sleep = fn () => null;
+    unlink($c->root . '/a.bin');
+    FileEntry::query()->update(['status' => FileEntry::PENDING]);
+    $last = blocks(3 * BLOCK, 'last');
+    $c->onBlock = function (int $block) use (&$edited, $write, $last) {
+        if ($block === 0 && !$edited) {
+            $edited = true;
+            $write($last);
+        }
+    };
+    expect(amountSync($rule)->status)->toBe(Run::DONE)->and(file_get_contents($c->root . '/a.bin') === $last)->toBeTrue();
+});
+
+it('goes on with an unchanged upload where the contents are the mark (Windows)', function () {
+    SourceRev::$hostOs = 'Windows';
+    $data = blocks(3 * BLOCK + 9);
+    $c = breakingComputer();
+    amountSite(['assets/files/up/a.bin' => $data, 'assets/files/up/empty.txt' => '']);
+    $c->breaks = [2, 1];
+    expect(amountSync(amountRule(computerMount(), 2, 'assets/files/up'))->status)->toBe(Run::DONE)
+        ->and(array_slice($c->carried(), 0, 3))->toBe([[0, 1], [2], [3]])
+        ->and(file_get_contents($c->root . '/a.bin') === $data)->toBeTrue()->and(filesize($c->root . '/empty.txt'))->toBe(0);
+});
 
 it('stops with source_changed when the file is another one at every try', function () {
     $c = breakingComputer(['a.bin' => blocks(2 * BLOCK)]);
@@ -879,6 +926,32 @@ it('tries at once when the manager asks, and starts with the short waits again',
     // Nothing to try: a finished run is answered as it is.
     expect($retry()[1]['run']['status'])->toBe(Run::DONE);
 });
+
+it('puts a long file down before the queue kills the task, and goes on in the next one', function (bool $up) {
+    $size = 5 * BLOCK + 9;
+    $c = breakingComputer($up ? [] : ['a.bin' => blocks($size)]);
+    $mount = computerMount();
+    amountSite($up ? ['assets/files/up/a.bin' => blocks($size)] : []);
+    $run = $up ? amountRun(amountRule($mount, 2, 'assets/files/up')) : fetchRun($mount);
+
+    for ($slices = 1; !(new Syncer($run->refresh()))->work(null, 0.0) && $slices < 9; $slices++) {
+        expect($run->refresh()->status)->toBe(Run::UPLOADING)->and($run->payload_json['retry']['total'])->toBe(0);
+    }
+
+    expect($slices)->toBe(2)->and($run->refresh()->status)->toBe(Run::DONE)->and($run->bytes_done)->toBe($size)
+        ->and(array_merge(...$c->carried()))->toBe(range(0, 5))->and($this->slept)->toBe([])->and(partFiles())->toBe([])
+        ->and(sha1_file($up ? $c->root . '/a.bin' : amountSitePath('assets/files/in/a.bin')))->toBe(sha1(blocks($size)));
+})->with(['from a computer' => false, 'to a computer' => true]);
+
+it('does not put down a file that an old computer would send from the start again', function (bool $up) {
+    $c = breakingComputer($up ? [] : ['a.bin' => blocks(5 * BLOCK)]);
+    $c->old = true;
+    $mount = computerMount();
+    amountSite($up ? ['assets/files/up/a.bin' => blocks(5 * BLOCK)] : []);
+    $run = $up ? amountRun(amountRule($mount, 2, 'assets/files/up')) : fetchRun($mount);
+
+    expect((new Syncer($run))->work(null, 0.0))->toBeTrue()->and($run->refresh()->status)->toBe(Run::DONE);
+})->with(['from a computer' => false, 'to a computer' => true]);
 
 it('is queued even while the task that gave up on it has not ended yet', function () {
     config(['cms.settings.aMount.queue.driver' => 'system']);

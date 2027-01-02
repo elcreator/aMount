@@ -163,6 +163,13 @@ it('runs the tick command', function () {
     expect(Run::query()->count())->toBe(1);
 });
 
+it('works on an sTask task for less than sTask lets one live', function () {
+    expect(STaskQueue::slice(900))->toBe([180.0, 780.0])   // 180 s + eleven minutes of asking < 900
+        ->and(STaskQueue::slice(7200))->toBe([240.0, 7080.0])
+        ->and(STaskQueue::slice(60))->toBe([5.0, 5.0])
+        ->and(STaskQueue::slice(0))->toBe([null, null]);
+});
+
 it('registers and uses the sTask worker when sTask is installed', function () {
     $queue = new STaskQueue();
 

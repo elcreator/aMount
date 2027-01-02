@@ -24,7 +24,7 @@ return [
     'limits' => [
         // Wall-clock budget of one slice on the system queue. A slice never
         // abandons a file mid-upload: it stops between files and queues its
-        // successor. sTask runs a whole run in one task and ignores this.
+        // successor. On sTask less, when its `execution_timeout` asks for it.
         'slice_seconds' => 240,
         'parallelism' => 2,
         // A run whose heartbeat is older than this is considered abandoned

@@ -8,14 +8,23 @@ namespace Elcreator\aMount\Computer;
  *
  * PHP knows times to the second only, so a file touched less than {@see $quiet} seconds ago gets
  * no mark: a second edit within that time could look like the same version.
+ *
+ * On Windows PHP's `ctime` is the date the file was made, so an edit that puts size and date back
+ * shows nowhere in fstat(): there the contents are part of the mark ({@see blocks()}).
  */
 final class SourceRev
 {
     /** Seconds; a property for the tests, whose files are always fresh. */
     public static int $quiet = 2;
 
-    /** @param resource $stream a file on this disk; null when its next version could not be told from this one */
-    public static function of($stream): ?string
+    /** A property so tests can play Windows on Linux. */
+    public static string $hostOs = PHP_OS_FAMILY;
+
+    /**
+     * @param resource $stream a file on this disk; null when its next version could not be told from this one
+     * @param string|null $blocks what {@see blocks()} gave for it
+     */
+    public static function of($stream, ?string $blocks = null): ?string
     {
         $stat = self::stat($stream);
 
@@ -23,7 +32,46 @@ final class SourceRev
             return null;
         }
 
-        return self::identity($stream);
+        $identity = self::identity($stream);
+
+        return $blocks === null || $identity === null ? $identity : substr(hash('sha256', $identity . '|' . $blocks), 0, 32);
+    }
+
+    /**
+     * A digest of every block of the file, one after another, where only its contents tell two
+     * versions apart; null elsewhere. Reads the whole file and leaves the stream at its start.
+     *
+     * @param resource $stream
+     * @param callable(): void $beat called after each block
+     */
+    public static function blocks($stream, callable $beat): ?string
+    {
+        if (self::$hostOs !== 'Windows' || self::stat($stream) === null) {
+            return null;
+        }
+
+        $out = '';
+        rewind($stream);
+
+        while (($block = (string) stream_get_contents($stream, Seal::CHUNK)) !== '') {
+            $out .= self::digest($block);
+            $beat();
+        }
+
+        rewind($stream);
+
+        return $out;
+    }
+
+    /** Whether these are the bytes {@see blocks()} saw at this place of the file. */
+    public static function isBlock(string $blocks, int $offset, string $bytes): bool
+    {
+        return $bytes === '' || substr($blocks, intdiv($offset, Seal::CHUNK) * 16, 16) === self::digest($bytes);
+    }
+
+    private static function digest(string $block): string
+    {
+        return hash('xxh128', $block, true);
     }
 
     /**
@@ -47,7 +95,7 @@ final class SourceRev
     {
         $stat = self::stat($stream);
 
-        return $stat === null ? null : substr(hash('sha256', implode('|', [$stat['size'], $stat['mtime'], $stat['ino'], $stat['ctime']])), 0, 32);
+        return $stat === null ? null : substr(hash('sha256', implode('|', [$stat['size'], $stat['mtime'], $stat['ino'], self::$hostOs === 'Windows' ? '' : $stat['ctime']])), 0, 32);
     }
 
     /** @param resource $stream */

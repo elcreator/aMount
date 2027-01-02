@@ -5,6 +5,7 @@ use Elcreator\aMount\Models\Rule;
 use Elcreator\aMount\Models\Run;
 use Elcreator\aMount\Services\Runs;
 use Elcreator\aMount\Services\Syncer;
+use Elcreator\aMount\Support\Paths;
 use Elcreator\aMount\Support\Principal;
 
 beforeEach(fn () => amountReset());
@@ -365,4 +366,38 @@ it('does not name a left-out file the owner cannot see', function () {
     $run = amountSync(amountRule($mount, $user));
 
     expect($run->message)->not->toContain('CON')->and($run->payload_json)->toBeNull();
+});
+
+it('counts a file once when the worker was killed in the middle of it', function () {
+    [$user, , $rule] = amountSyncerSetup(['assets/files/a.txt' => 'alpha', 'assets/files/b.txt' => str_repeat('b', 4000)]);
+    $run = amountRun($rule);
+    amountDrive($run, 0.0); // one file
+
+    expect($run->refresh()->status)->toBe(Run::UPLOADING)->and($run->bytes_done)->toBe(5);
+
+    // What the killed worker's last heartbeat left; the scheduler then queues the run again.
+    Run::query()->whereKey($run->getKey())->update(['bytes_done' => 5 + 3000]);
+    amountEntry($rule, 'assets/files/b.txt')->forceFill(['status' => FileEntry::UPLOADING])->save();
+    amountDrive($run->refresh());
+
+    expect($run->refresh()->status)->toBe(Run::DONE)->and($run->bytes_done)->toBe(4005)->and($run->bytes_total)->toBe(4005)
+        ->and($run->message)->toBe('Uploaded 2 file(s), ' . Paths::bytes(4005) . '.');
+
+    $ids = FileEntry::query()->orderBy('id')->pluck('id')->all();
+    $down = (new Runs())->recall($ids, $user, ['to' => 'assets/files/back']);
+    amountDrive($down, 0.0);
+    expect($down->refresh()->bytes_done)->toBe(5);
+    Run::query()->whereKey($down->getKey())->update(['bytes_done' => 5 + 3000]);
+    amountDrive($down->refresh());
+
+    expect($down->refresh()->status)->toBe(Run::DONE)->and($down->bytes_done)->toBe(4005);
+});
+
+it('does not say that the bytes of failed files were uploaded', function () {
+    [, $mount, $rule] = amountSyncerSetup(['assets/files/a.txt' => 'alpha', 'assets/files/b.txt' => str_repeat('b', 4000)]);
+    @mkdir(amountRemoteRoot($mount) . '/b.txt'); // a folder has the name
+
+    $run = amountSync($rule);
+
+    expect($run->files_failed)->toBe(1)->and($run->message)->toBe('Uploaded 1 file(s), ' . Paths::bytes(5) . '; 1 failed.');
 });

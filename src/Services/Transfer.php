@@ -126,7 +126,8 @@ final class Transfer
         private Filesystem $fs,
         ?callable $report = null,
         private float $heartbeatEvery = 2.0,
-        private ?Closure $recheck = null
+        private ?Closure $recheck = null,
+        private ?float $handOver = null
     ) {
         $this->report = $report === null ? null : Closure::fromCallable($report);
     }
@@ -423,6 +424,7 @@ final class Transfer
             'status' => Run::UPLOADING,
             'started_at' => $this->run->started_at ?? now(),
             'files_total' => count($ids),
+            'bytes_done' => $this->bytesOf($results), // without what a killed worker had of a file it did not finish
             'heartbeat_at' => now(),
         ])) {
             return true;
@@ -460,7 +462,7 @@ final class Transfer
                     $results[$id] = $this->restore($entry, $to, $overwrite, $deleteRemote, $quota, $allowCode, $exports);
                 } catch (TransferConflict $e) {
                     $results[$id] = ['ok' => false, 'skipped' => true, 'code' => $e->errorCode, 'error' => mb_substr($e->getMessage(), 0, 500)];
-                } catch (ComputerAway | AccessLost $e) {
+                } catch (ComputerAway | AccessLost | SliceOver $e) {
                     throw $e;
                 } catch (TransferAborted $e) {
                     return true;
@@ -479,7 +481,7 @@ final class Transfer
 
             $done = count(array_filter($results, static fn ($r) => !empty($r['ok'])));
             $failed = count(array_filter($results, static fn ($r) => empty($r['ok']) && ($r['code'] ?? '') !== 'conflict')); // kept as asked is no failure
-            $bytes = (int) FileEntry::query()->whereIn('id', array_keys($results))->sum('size');
+            $bytes = $this->bytesOf($results);
 
             $payload['results'] = $results;
 
@@ -522,6 +524,12 @@ final class Transfer
         $this->emit($message, $status === Run::FAILED ? 'error' : 'info');
 
         return true;
+    }
+
+    /** @param array<int, array<string, mixed>> $results by entry id */
+    private function bytesOf(array $results): int
+    {
+        return (int) FileEntry::query()->whereIn('id', array_keys($results))->sum('size');
     }
 
     /**
@@ -688,7 +696,7 @@ final class Transfer
                 Client::$destination = ['folder' => (string) $to, 'quota' => $quota, 'used' => $this->folderUsed];
             }
 
-            $got = (new ComputerTransfer($this->run))->fetch((string) $entry->remote_path, (int) $this->mount->getKey(), $folder, $where, $room, $progress);
+            $got = (new ComputerTransfer($this->run, $this->handOver))->fetch((string) $entry->remote_path, (int) $this->mount->getKey(), $folder, $where, $room, $progress);
         } catch (ComputerAway $e) {
             $e->base = $base;
 
