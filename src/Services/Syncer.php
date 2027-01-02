@@ -52,6 +52,9 @@ final class Syncer
 
     private ?Closure $report;
 
+    /** When a file from or to a computer is put down unfinished (see {@see work()}). */
+    private ?float $handOver = null;
+
     /** @param callable(string, int, string, string, array): void|null $report step, percent, message, level, context */
     public function __construct(private Run $run, ?callable $report = null)
     {
@@ -63,11 +66,14 @@ final class Syncer
      * on purpose, and always finishing at least one file per call so a tiny
      * budget cannot starve a run.
      *
+     * @param float|null $mostSeconds a queue that kills its tasks: after this long even a file is left
+     *        unfinished, when what is there of it is kept (a computer's) and the next slice goes on with it
      * @return bool true = the run reached a final state; false = more to do: queue a successor,
      *              unless the run is `waiting` for a computer - then the scheduler does it later
      */
-    public function work(?float $budgetSeconds = null): bool
+    public function work(?float $budgetSeconds = null, ?float $mostSeconds = null): bool
     {
+        $this->handOver = $mostSeconds === null ? null : microtime(true) + $mostSeconds;
         $this->run->refresh();
 
         if ($this->run->isFinished()) {
@@ -93,7 +99,8 @@ final class Syncer
                     $context['fs'],
                     $this->report,
                     $this->heartbeatEvery,
-                    fn (): array => $this->contextAgain()
+                    fn (): array => $this->contextAgain(),
+                    $this->handOver
                 ))->work($deadline));
             }
 
@@ -104,6 +111,8 @@ final class Syncer
             }
 
             return $this->ended($context['mount'], $this->upload($context, $deadline));
+        } catch (SliceOver) {
+            return Runs::stopped($this->run);
         } catch (ComputerAway $e) {
             $message = 'Waiting for the computer: ' . $e->getMessage();
 
@@ -766,6 +775,8 @@ final class Syncer
                 $e->base = $baseBytes;
 
                 throw $e;
+            } catch (SliceOver $e) {
+                throw $e;
             } catch (AccessLost $e) {
                 $entry->forceFill(['status' => FileEntry::PENDING])->save();
 
@@ -844,7 +855,7 @@ final class Syncer
     {
         $lastBeat = microtime(true);
 
-        (new ComputerTransfer($this->run))->send($entry->remote_path,
+        (new ComputerTransfer($this->run, $this->handOver))->send($entry->remote_path,
             function (bool $again) use (&$c, $entry, $absolute, &$size, &$mtime): array {
                 if (!$again) {
                     return [$c['fs'], $absolute, (string) ($c['rule']->on_conflict ?: 'skip')];

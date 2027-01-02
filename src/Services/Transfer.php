@@ -126,7 +126,8 @@ final class Transfer
         private Filesystem $fs,
         ?callable $report = null,
         private float $heartbeatEvery = 2.0,
-        private ?Closure $recheck = null
+        private ?Closure $recheck = null,
+        private ?float $handOver = null
     ) {
         $this->report = $report === null ? null : Closure::fromCallable($report);
     }
@@ -461,7 +462,7 @@ final class Transfer
                     $results[$id] = $this->restore($entry, $to, $overwrite, $deleteRemote, $quota, $allowCode, $exports);
                 } catch (TransferConflict $e) {
                     $results[$id] = ['ok' => false, 'skipped' => true, 'code' => $e->errorCode, 'error' => mb_substr($e->getMessage(), 0, 500)];
-                } catch (ComputerAway | AccessLost $e) {
+                } catch (ComputerAway | AccessLost | SliceOver $e) {
                     throw $e;
                 } catch (TransferAborted $e) {
                     return true;
@@ -695,7 +696,7 @@ final class Transfer
                 Client::$destination = ['folder' => (string) $to, 'quota' => $quota, 'used' => $this->folderUsed];
             }
 
-            $got = (new ComputerTransfer($this->run))->fetch((string) $entry->remote_path, (int) $this->mount->getKey(), $folder, $where, $room, $progress);
+            $got = (new ComputerTransfer($this->run, $this->handOver))->fetch((string) $entry->remote_path, (int) $this->mount->getKey(), $folder, $where, $room, $progress);
         } catch (ComputerAway $e) {
             $e->base = $base;
 

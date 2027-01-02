@@ -6,6 +6,7 @@ use Closure;
 use Elcreator\aMount\Computer\ComputerException;
 use Elcreator\aMount\Computer\ComputerFilesystem;
 use Elcreator\aMount\Computer\Part;
+use Elcreator\aMount\Computer\Seal;
 use Elcreator\aMount\Models\Run;
 use Elcreator\aMount\Support\Disk;
 use Elcreator\aMount\Support\TransferAborted;
@@ -19,8 +20,20 @@ use Throwable;
  */
 final class ComputerTransfer
 {
-    public function __construct(private readonly Run $run)
+    /** What a try brings at least before the file is put down: a slice without progress would never end. */
+    private const LEAST = 4 * Seal::CHUNK;
+
+    /** @param float|null $handOver from this moment (microtime) a file that can be gone on with is put down, {@see SliceOver} */
+    public function __construct(private readonly Run $run, private readonly ?float $handOver = null)
     {
+    }
+
+    /** @throws SliceOver */
+    private function sliceOver(int $done, int $left): void
+    {
+        if ($this->handOver !== null && $left > 0 && $done >= self::LEAST && microtime(true) >= $this->handOver) {
+            throw new SliceOver('The transfer goes on in the next task.');
+        }
     }
 
     /**
@@ -64,11 +77,17 @@ final class ComputerTransfer
                         $part->needRoom($directory, $size);
                     });
 
+                $from = $part->length();
+
                 foreach ($chunks as $piece) {
                     $part->write($piece);
 
                     if ($progress($part->length()) === false) {
                         throw new TransferAborted('The transfer was cancelled.');
+                    }
+
+                    if ($part->rev() !== null) {
+                        $this->sliceOver($part->length() - $from, $size - $part->length());
                     }
                 }
 
@@ -86,7 +105,7 @@ final class ComputerTransfer
             } catch (Throwable $e) {
                 $chunks = null; // closes the session
 
-                if (Patience::transient($e) && $patience->resumable()) {
+                if ($e instanceof SliceOver || (Patience::transient($e) && $patience->resumable())) {
                     $part->pause();
                     $patience->kept($part->rev() === null ? 0 : $part->offset());
                 } else {
@@ -116,21 +135,31 @@ final class ComputerTransfer
                 throw new RuntimeException('The file cannot be read.');
             }
 
-            $sent = 0;
+            $sent = $from = 0;
+            $size = (int) (fstat($stream)['size'] ?? 0);
+            $marked = false;
 
             try {
                 $fs->computer->send($remote, $stream, $onConflict,
-                    static fn (string $rev) => $patience->version(true, $rev === '' ? null : $rev),
-                    static function (?int $offset) use ($patience, &$sent): void {
+                    static function (string $rev) use ($patience, &$marked): void {
+                        $marked = $rev !== '';
+                        $patience->version(true, $marked ? $rev : null);
+                    },
+                    static function (?int $offset) use ($patience, &$sent, &$from, &$marked): void {
                         // What the computer has on its disk is known only when it says so, at the next try.
                         $offset === null ? $patience->version(false, null) : $patience->kept($offset);
-                        $sent = (int) $offset;
+                        $sent = $from = (int) $offset;
+                        $marked = $marked && $offset !== null;
                     },
-                    static function (int $bytes) use ($progress, &$sent): void {
+                    function (int $bytes) use ($progress, $size, &$sent, &$from, &$marked): void {
                         $sent += $bytes;
 
                         if ($progress($sent) === false) {
                             throw new TransferAborted('The transfer was cancelled.');
+                        }
+
+                        if ($marked) {
+                            $this->sliceOver($sent - $from, $size - $sent);
                         }
                     });
             } finally {
