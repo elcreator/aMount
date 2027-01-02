@@ -197,6 +197,17 @@ final class LocalMailbox implements Channel
     // --------------------------------------------------------- the computer's side (HTTP)
 
     /**
+     * A computer that dies in the middle of a request leaves a part of the body, which the web
+     * server may hand over as if it were the whole. Stored, it could never be opened.
+     */
+    private static function whole(Request $request, string $body): bool
+    {
+        $length = (string) $request->headers->get('Content-Length', '');
+
+        return !ctype_digit($length) || (int) $length === strlen($body);
+    }
+
+    /**
      * The public endpoint (`OnPageNotFound`, path `amount-mesh/v1/<token>/<action>`). Null when
      * the path is not one of ours; 404 for a token that is not a live mailbox of this site.
      */
@@ -224,6 +235,9 @@ final class LocalMailbox implements Channel
             if ($body === '' || strlen($body) > 9 * 1024 * 1024) {
                 return new Response('', 413, $headers);
             }
+            if (!self::whole($request, $body)) {
+                return new Response('', 400, $headers);
+            }
             self::update($token, static function (array $s) use ($token, $body, $request) {
                 file_put_contents(self::dir($token) . '/resp-' . $s['responses'], $body);
                 $s['responses']++;
@@ -239,6 +253,9 @@ final class LocalMailbox implements Channel
             $body = (string) $request->getContent();
             if ($body === '' || strlen($body) > self::CHUNK_MAX) {
                 return new Response('', 413, $headers);
+            }
+            if (!self::whole($request, $body)) {
+                return new Response('', 400, $headers);
             }
             $status = 202;
             self::update($token, static function (array $s) use ($token, $n, $body, $request, &$status) {

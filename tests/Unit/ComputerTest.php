@@ -560,3 +560,17 @@ it('does not delete what the person at the computer changed since', function (ar
         ->and(amountEntry($rule, 'assets/files/same.txt')->status)->toBe(FileEntry::EXPIRED)
         ->and(amountEntry($rule, 'assets/files/gone.txt')->status)->toBe(FileEntry::EXPIRED);
 })->with(['mirrored deletions' => [['mirror_deletes' => true]], 'kept for some days' => [['retention_days' => 1]]]);
+
+it('refuses what was cut off on its way into the mailbox', function () {
+    $box = LocalMailbox::create();
+    $token = $box->token();
+    $send = fn (string $to, string $method, string $body, int $length) => LocalMailbox::handle('amount-mesh/v1/' . $token . '/' . $to,
+        Request::create('/x', $method, [], [], [], ['HTTP_CONTENT_LENGTH' => (string) $length], $body))->getStatusCode();
+
+    expect($send('down/0', 'PUT', 'half', 8))->toBe(400)
+        ->and($send('reply', 'POST', 'half', 8))->toBe(400)
+        ->and($box->takeDown(0, 0))->toBeNull()
+        ->and($send('down/0', 'PUT', 'complete', 8))->toBe(202)
+        ->and($box->takeDown(0, 0)[0])->toBe('complete');
+    $box->close();
+});
