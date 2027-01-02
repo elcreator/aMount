@@ -635,9 +635,23 @@ final class Syncer
             ->each(fn (FileEntry $entry) => $this->expire($entry, $fs));
     }
 
+    /** A store only holds what was sent; in a computer's folder a person works on the files too. */
+    private function editedOnComputer(FileEntry $entry, Filesystem $fs): bool
+    {
+        return $entry->mount?->driver === 'ai-computer' && $fs->fileExists($entry->remote_path)
+            && ($fs->fileSize($entry->remote_path) !== (int) $entry->size
+                || abs($fs->lastModified($entry->remote_path) - (int) $entry->mtime) > 2); // FAT keeps even seconds
+    }
+
     private function expire(FileEntry $entry, Filesystem $fs): void
     {
         try {
+            if ($this->editedOnComputer($entry, $fs)) {
+                $entry->forceFill(['error' => 'The file was changed on the computer after it was sent; it was not deleted there.'])->save();
+
+                return;
+            }
+
             $fs->delete($entry->remote_path);
         } catch (Throwable $e) {
             $entry->forceFill(['error' => mb_substr('Could not delete the remote copy: ' . $e->getMessage(), 0, 500)])->save();

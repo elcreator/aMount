@@ -11,6 +11,7 @@ use Elcreator\aMount\Computer\SiteIdentity;
 use Elcreator\aMount\Computer\X25519;
 use Elcreator\aMount\Drivers\ComputerDriver;
 use Elcreator\aMount\Mcp\Operations;
+use Elcreator\aMount\Models\FileEntry;
 use Elcreator\aMount\Models\Mount;
 use Elcreator\aMount\Models\Run;
 use Elcreator\aMount\Services\Actor;
@@ -531,3 +532,31 @@ it('offers the conflict choice in the rule form and shows it in the list', funct
     expect($lang)->toHaveKeys(['ui_rule_conflict', 'ui_on_conflict_skip', 'ui_on_conflict_newer', 'ui_rule_conflict_help_skip',
         'ui_rule_conflict_help_newer', 'ui_rule_conflict_badge', 'error_conflict_denied']);
 });
+
+it('does not delete what the person at the computer changed since', function (array $options) {
+    amountUser(2);
+    $g = computerSetup();
+    $g->approved[] = Seal::b64url(SiteIdentity::publicKey());
+    $mount = (new Mounts(Actor::for(2)))->create(['name' => 'mypc', 'driver' => 'ai-computer', 'config' => ['computer' => 'mypc', 'share' => 'sqlbackups', 'site_mailbox' => false]]);
+    amountSite(['assets/files/keep.txt' => 'x']);
+    $rule = amountRule($mount, 2, 'assets/files', ['remote_prefix' => 'out', 'exclude_json' => ['keep.txt']] + $options);
+    amountEnsureDir($g->root . '/out');
+    foreach (['longer' => 1_700_000_000, 'later' => 1_700_000_900, 'same' => 1_700_000_000, 'gone' => null] as $name => $mtime) {
+        $site = "assets/files/$name.txt"; // sent earlier, deleted on the site since
+        FileEntry::query()->create(['rule_id' => $rule->getKey(), 'mount_id' => $mount->getKey(), 'path_hash' => sha1($site), 'local_path' => $site,
+            'remote_path' => "out/$name.txt", 'size' => 4, 'mtime' => 1_700_000_000, 'visibility' => 'private', 'status' => FileEntry::UPLOADED,
+            'attempts' => 0, 'seen_at' => now(), 'uploaded_at' => now()->subDays(3)]);
+        if ($mtime !== null) {
+            file_put_contents("$g->root/out/$name.txt", $name === 'longer' ? 'worked on here' : 'sent');
+            touch("$g->root/out/$name.txt", $mtime);
+        }
+    }
+
+    amountSync($rule);
+
+    expect(array_values(array_diff(scandir($g->root . '/out'), ['.', '..'])))->toBe(['later.txt', 'longer.txt'])
+        ->and(amountEntry($rule, 'assets/files/longer.txt')->error)->toContain('changed on the computer')
+        ->and(amountEntry($rule, 'assets/files/later.txt')->error)->toContain('changed on the computer')
+        ->and(amountEntry($rule, 'assets/files/same.txt')->status)->toBe(FileEntry::EXPIRED)
+        ->and(amountEntry($rule, 'assets/files/gone.txt')->status)->toBe(FileEntry::EXPIRED);
+})->with(['mirrored deletions' => [['mirror_deletes' => true]], 'kept for some days' => [['retention_days' => 1]]]);
