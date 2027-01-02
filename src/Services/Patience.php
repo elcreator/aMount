@@ -27,7 +27,7 @@ final class Patience
 
     /** The connection, not a decision: worth another try. */
     private const TRANSIENT = ['computer_offline', 'gateway_unreachable', 'session_closed', 'stalled', 'no_answer', 'moved_lost',
-        'direct_failed', 'direct_timeout', 'direct_refused', 'relay_failed', 'too_many_sessions', 'transfer_failed', 'idle', 'part_busy', 'http_429'];
+        'direct_failed', 'direct_timeout', 'direct_refused', 'relay_failed', 'chunk_cut', 'too_many_sessions', 'transfer_failed', 'idle', 'part_busy', 'http_429'];
 
     /** Replaces sleep() in the tests. @var (callable(int): void)|null */
     public static $sleep = null;
