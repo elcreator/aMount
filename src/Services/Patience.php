@@ -57,7 +57,7 @@ final class Patience
     {
         try {
             $result = $this->attempts($attempt);
-        } catch (ComputerAway $e) {
+        } catch (ComputerAway | SliceOver $e) {
             throw $e;
         } catch (TransferAborted $e) {
             Part::dropOfRun((string) $this->run->uuid); // the cancel could not: this worker held it
@@ -89,6 +89,11 @@ final class Patience
 
             try {
                 return $attempt($this);
+            } catch (SliceOver $e) {
+                $this->state['total']--; // no interruption
+                $this->save();
+
+                throw $e;
             } catch (Throwable $e) {
                 if (Runs::stopped($this->run)) {
                     throw new TransferAborted('The transfer was cancelled.');

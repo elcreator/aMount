@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Schema;
 use RuntimeException;
 use Seiger\sTask\Models\sTaskModel;
 use Seiger\sTask\Models\sWorker;
+use Seiger\sTask\Services\TaskExecution;
 use Seiger\sTask\Services\WorkerDiscovery;
 use Seiger\sTask\Workers\BaseWorker;
 use Throwable;
@@ -18,10 +19,9 @@ use Throwable;
  * sTask, when it is installed.
  *
  * Soft dependency: nothing here is touched unless sTask's classes exist, and
- * the worker class itself is file-guarded the same way. A run is one sTask task
- * — no slicing — and sTask has no cancel of its own, so cancellation and
- * progress live in `amount_runs` and a run is never queued again from inside
- * itself.
+ * the worker class itself is file-guarded the same way. sTask has no cancel of
+ * its own, so cancellation and progress live in `amount_runs`. A long run is
+ * several tasks, see {@see slice()}.
  */
 final class STaskQueue implements Queue
 {
@@ -43,6 +43,31 @@ final class STaskQueue implements Queue
         } catch (Throwable $e) {
             return false;
         }
+    }
+
+    /**
+     * How long one task may work: [between files, in the middle of a file], in seconds.
+     *
+     * Since 2.4 sTask kills a task after `execution_timeout` (900 s), and a killed run stands still
+     * until it is taken for abandoned. One file may also take {@see \Elcreator\aMount\Computer\Link}'s
+     * eleven minutes of asking the person at the computer, which the first figure leaves room for.
+     *
+     * @return array{0: ?float, 1: ?float} nulls = an sTask that lets a task run as long as it takes
+     */
+    public static function slice(?int $timeout = null): array
+    {
+        $timeout ??= class_exists(TaskExecution::class) ? (int) config('seiger.settings.sTask.execution_timeout', 900) : 0;
+
+        if ($timeout <= 0) {
+            return [null, null];
+        }
+
+        $timeout = max(10, $timeout);
+
+        return [
+            (float) max(5, min((int) Config::limit('slice_seconds', 240), $timeout - 720)),
+            (float) max(5, $timeout - 120),
+        ];
     }
 
     public function health(): array

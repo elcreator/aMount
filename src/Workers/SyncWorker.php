@@ -3,6 +3,7 @@
 namespace Elcreator\aMount\Workers;
 
 use Elcreator\aMount\Models\Run;
+use Elcreator\aMount\Queue\STaskQueue;
 use Elcreator\aMount\Services\Runs;
 use Elcreator\aMount\Services\Syncer;
 use Elcreator\aMount\Support\Principal;
@@ -18,9 +19,8 @@ if (!class_exists(BaseWorker::class)) {
 /**
  * Runs one aMount run as one sTask task.
  *
- * No slicing: sTask has no cancel and its duplicate guard would hand back the
- * running task for identical meta, so a run is never re-queued from inside
- * itself. Progress, the heartbeat and cancellation live in `amount_runs`, which
+ * Or a part of it: sTask kills a task that takes too long, so a long run ends its
+ * task in time and goes on in a new one. Progress, the heartbeat and cancellation live in `amount_runs`, which
  * is also what makes the page identical whichever queue carried the run.
  */
 class SyncWorker extends BaseWorker
@@ -78,7 +78,7 @@ class SyncWorker extends BaseWorker
     }
 
     /**
-     * Run the whole run.
+     * Work on the run for as long as sTask allows one task.
      *
      * @throws RuntimeException when the run failed, so the sTask runner records the task as failed
      */
@@ -108,13 +108,21 @@ class SyncWorker extends BaseWorker
         $syncer = new Syncer($run, function (string $step, int $progress, string $message) use ($task) {
             $this->pushProgress($task, ['status' => 'running', 'progress' => $progress, 'message' => $message]);
         });
-        $syncer->work(null);
+        $finished = $syncer->work(...STaskQueue::slice());
         $run->refresh();
 
         $task->update(['progress' => $run->percent()]);
 
         if ($run->status === Run::FAILED) {
             throw new RuntimeException((string) ($run->message ?: 'The transfer failed.'));
+        }
+
+        if (!$finished && $run->status !== Run::WAITING) {
+            // Ended first: sTask hands back the running task for the same run instead of making one.
+            $this->markFinished($task, null, 'Transferred ' . $run->files_done . ' of ' . $run->files_total . ' file(s); continuing.');
+            (new STaskQueue())->dispatch($run);
+
+            return;
         }
 
         $this->markFinished($task, null, (string) ($run->message ?: $run->status));
