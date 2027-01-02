@@ -531,3 +531,17 @@ it('offers the conflict choice in the rule form and shows it in the list', funct
     expect($lang)->toHaveKeys(['ui_rule_conflict', 'ui_on_conflict_skip', 'ui_on_conflict_newer', 'ui_rule_conflict_help_skip',
         'ui_rule_conflict_help_newer', 'ui_rule_conflict_badge', 'error_conflict_denied']);
 });
+
+it('refuses what was cut off on its way into the mailbox', function () {
+    $box = LocalMailbox::create();
+    $token = $box->token();
+    $send = fn (string $to, string $method, string $body, int $length) => LocalMailbox::handle('amount-mesh/v1/' . $token . '/' . $to,
+        Request::create('/x', $method, [], [], [], ['HTTP_CONTENT_LENGTH' => (string) $length], $body))->getStatusCode();
+
+    expect($send('down/0', 'PUT', 'half', 8))->toBe(400)
+        ->and($send('reply', 'POST', 'half', 8))->toBe(400)
+        ->and($box->takeDown(0, 0))->toBeNull()
+        ->and($send('down/0', 'PUT', 'complete', 8))->toBe(202)
+        ->and($box->takeDown(0, 0)[0])->toBe('complete');
+    $box->close();
+});
